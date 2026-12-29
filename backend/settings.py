@@ -1,0 +1,31 @@
+"""The one place for models, prices and limits. Importing it also loads backend/.env."""
+
+from decimal import Decimal
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
+
+DECISION_MODEL = "gemini-decision-2"
+EMBEDDING_MODEL = "gemini-embedding-2"
+WRITING_MODEL = "gemini-3.5-flash-lite"
+STRONG_MODEL = "gemini-helium"
+
+# USD per 1 million tokens, from https://aistudio.google.com/docs/pricing.md.txt
+# "cached" is the lower price for input that Gemini still remembers from an earlier call.
+# The decision and embedding models have no lower price, so theirs equals the input price.
+PRICES_CHECKED = "2026-12-30"
+PRICES = {
+    DECISION_MODEL: {"input": Decimal("0.10"), "cached": Decimal("0.10"), "output": Decimal("0")},
+    EMBEDDING_MODEL: {"input": Decimal("0.20"), "cached": Decimal("0.20"), "output": Decimal("0")},
+    WRITING_MODEL: {"input": Decimal("0.30"), "cached": Decimal("0.03"), "output": Decimal("2.50")},
+    STRONG_MODEL: {"input": Decimal("1.50"), "cached": Decimal("0.075"), "output": Decimal("7.50")},
+}
+
+VECTOR_SIZE = 768
+
+# How long one try may take, and the waits between tries when Gemini is busy.
+# Together the waits last just over a minute, so a limit per minute has time to reset.
+GEMINI_TIME_LIMIT_SECONDS = 60
+GEMINI_WAITS_SECONDS = (2, 4, 8, 16, 32)

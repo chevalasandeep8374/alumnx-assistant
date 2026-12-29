@@ -80,6 +80,9 @@ Prices are USD per 1 million tokens.
 | `gemini-helium` | 1.50 | 7.50 | only the one retry |
 
 - `gemini-embedding-2` merges several texts into one vector, so send one text per call.
+- Cached input is cheaper: 0.03 for `gemini-3.5-flash-lite` and 0.075 for `gemini-helium`. All prices live in `backend/settings.py`.
+- From 12 January 2027, `gemini-helium` charges 1.25 times the input price for writing to its cache. We send `cache_control: off`, so our price stays the same.
+- The Interactions API keeps texts for up to 55 days unless we send `store: false`. Always send it.
 - **Read the live docs before writing any Gemini call.** They are plain text at
   `https://aistudio.google.com/docs/PAGE.md.txt`, with PAGE = `decisions-api`, `structured-output`, `thinking`, `embeddings` or `pricing`.
 

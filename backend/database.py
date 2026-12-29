@@ -1,14 +1,25 @@
-"""Opens connections to the database."""
+"""Opens connections to the database and saves model calls."""
 
 import os
-from pathlib import Path
 
 import psycopg
-from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
+import settings  # noqa: F401  (loads backend/.env)
 
 
 def connect():
     """Open a connection. Used with "with", it commits at the end, or undoes everything after an error."""
     return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=10, sslmode="require")
+
+
+def save_model_call(row):
+    with connect() as connection:
+        connection.execute(
+            """
+            insert into model_calls (conversation_id, message_id, step, model,
+                                     input_tokens, cached_tokens, output_tokens, cost_usd, ms)
+            values (%(conversation_id)s, %(message_id)s, %(step)s, %(model)s,
+                    %(input_tokens)s, %(cached_tokens)s, %(output_tokens)s, %(cost_usd)s, %(ms)s)
+            """,
+            row,
+        )

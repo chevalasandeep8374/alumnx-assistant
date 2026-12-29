@@ -6,18 +6,24 @@ It never prints a value. Library errors can contain the address, the user or the
 so only the error's type and our own fixed hints are shown.
 """
 
+import os
 import sys
 from pathlib import Path
 
-import httpx
 import psycopg
 from dotenv import dotenv_values
 
+import database
 import gemini
 
 ENV_FILE = Path(__file__).with_name(".env")
 NEEDED_NOW = ["DATABASE_URL", "GEMINI_API_KEY", "ALUMNX_MCP_URL", "DASHBOARD_PASSWORD", "APP_ENV"]
 NEEDED_LATER = ["LIVE_URL"]
+STEP = "setup check"
+LAST_CALL = """
+    select model, input_tokens, output_tokens, cost_usd, ms from model_calls
+    where step = %(step)s order by id desc limit 1
+"""
 
 DATABASE_HINTS = {
     "password authentication failed": "the password in DATABASE_URL is wrong",
@@ -43,16 +49,19 @@ def check_database(url):
 
 
 def check_gemini(api_key):
+    os.environ["GEMINI_API_KEY"] = api_key  # gemini.py reads the key from here, as it will on Render
+    question = {"is_greeting": {"type": "noul", "instructions": "Is this a greeting?"}}
     try:
-        call = gemini.small_call(api_key)
-    except httpx.HTTPStatusError as error:
-        return False, f"failed (HTTP {error.response.status_code}): check GEMINI_API_KEY"
-    except Exception as error:
-        return False, f"failed ({type(error).__name__}): check GEMINI_API_KEY and your internet"
-    return True, (
-        f"connected, {call['model']} answered "
-        f"({call['input_tokens']} tokens in, {call['output_tokens']} out, ${call['cost_usd']:.8f}, {call['ms']} ms)"
-    )
+        gemini.decide(STEP, "Hello", question)
+        with database.connect() as connection:
+            call = connection.execute(LAST_CALL, {"step": STEP}).fetchone()
+    except gemini.GeminiError as error:
+        reason = f"HTTP {error.status}" if error.status else "no usable answer"
+        return False, f"failed ({reason}): check GEMINI_API_KEY and your internet"
+    except (psycopg.Error, KeyError):
+        return False, "answered, but the call was not saved: fix the database, then run create_tables.py"
+    model, tokens_in, tokens_out, cost, ms = call
+    return True, f"connected, {model} answered ({tokens_in} tokens in, {tokens_out} out, ${cost:.8f}, {ms} ms)"
 
 
 def run(values):

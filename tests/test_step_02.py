@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import os
 import re
 import subprocess
 import sys
@@ -28,6 +29,24 @@ FAKE = {
 PIECES = ["fakeuser", "fakedbpass", "127.0.0.1", "fakedb", "fakekey", "fakemcp", "fakedashpass", "fakeenv"]
 
 
+class FakeDatabase:
+    """Keeps the last saved row in memory, so these tests write nothing to the real database."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        return False
+
+    def execute(self, query, row):
+        if "insert" in query:
+            self.row = row
+        return self
+
+    def fetchone(self):
+        return [self.row[name] for name in ("model", "input_tokens", "output_tokens", "cost_usd", "ms")]
+
+
 def report(values):
     output = io.StringIO()
     with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
@@ -36,6 +55,12 @@ def report(values):
 
 
 class Step02(unittest.TestCase):
+    def setUp(self):
+        fake = FakeDatabase()
+        for patch in (mock.patch.dict(os.environ), mock.patch("database.connect", return_value=fake)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def test_example_has_six_commented_empty_names(self):
         text = (ROOT / "backend" / ".env.example").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"(?m)^#.*\n([A-Z_]+)=$", text), NAMES)
