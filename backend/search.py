@@ -18,12 +18,22 @@ BY_MEANING = """
     order by embedding <=> %(vector)s::vector
     limit %(wanted)s
 """
-# plainto_tsquery cleans the visitor's text and wants every word. We accept any word, so "&" becomes "|".
+# A section needs only one of the visitor's words, and rare words count more: "Sowjanya" is in one
+# section and points straight to it, while "program" is in half of them and says little.
 BY_KEYWORD = """
+    with words as (
+        select distinct cast(word as tsquery) as word
+        from unnest(string_to_array(plainto_tsquery('english', %(question)s)::text, ' & ')) as word
+    ),
+    rarity as (
+        select word, ln((select count(*) from kb_sections)::float / count(*)) as weight
+        from words join kb_sections on keywords @@ word
+        group by word
+    )
     select id, heading, text
-    from kb_sections, cast(replace(plainto_tsquery('english', %(question)s)::text, '&', '|') as tsquery) as words
-    where keywords @@ words
-    order by ts_rank(keywords, words) desc, position
+    from kb_sections join rarity on keywords @@ word
+    group by id
+    order by sum(weight * ts_rank(keywords, word)) desc, position
     limit %(wanted)s
 """
 

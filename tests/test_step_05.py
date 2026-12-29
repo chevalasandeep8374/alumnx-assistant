@@ -1,7 +1,7 @@
 """Step 5 checks: load the Knowledge Base and search it.
 
 Splitting and loading use a made-up document, and loading is always undone. Two tests use the real
-document (free) and one asks real questions (6 tiny Gemini calls, about 0.00002 USD).
+document (free) and one asks real questions (8 tiny Gemini calls, about 0.00002 USD).
 """
 
 import re
@@ -169,10 +169,17 @@ class Searching(unittest.TestCase):
 
     def test_strange_questions_do_not_break_the_search(self):
         with mock.patch("gemini.embed", return_value=[0.1] * 768) as embed:
-            for question in ("'; drop table kb_sections; --", "& | ! ( ) :* <->", "???", "₹20,060 & a@b.c/?x=1&y=2", "है"):
+            for question in ("'; drop table kb_sections; --", "& | ! ( ) :* <->", "???", "₹20,060 & a@b.c/?x=1&y=2", "है",
+                             r"C:\new\file.txt don't re-train 'x' \\", "fee fee FEE"):
                 with self.subTest(question=question):
                     self.assertEqual(len(search.search(question, "chat", 7)), 6)
         self.assertEqual(embed.call_args.kwargs, {"conversation_id": "chat", "message_id": 7})
+
+    def test_must_a_rare_name_beats_common_words(self):
+        values = {"question": "What did Sowjanya say about the program and the projects?", "wanted": 6}
+        with database.connect() as connection:
+            found = connection.execute(search.BY_KEYWORD, values).fetchall()
+        self.assertTrue(found[0][1].endswith("Success stories"))
 
     def test_must_real_questions_find_the_right_section(self):
         questions = {
@@ -182,6 +189,8 @@ class Searching(unittest.TestCase):
             "Can I take part as a team?": "Deliverables",
             "What salary did your students get?": "Success stories",
             "fees kitna hai bhai": "Our programs and curriculum",
+            "What did Sowjanya say about the program?": "Success stories",
+            "Which company hired Vishal Pund?": "Success stories",
         }
         with ThreadPoolExecutor(3) as pool:
             for (question, wanted), found in zip(questions.items(), pool.map(search.search, questions)):
