@@ -9,6 +9,7 @@ so only the error's type and our own fixed hints are shown.
 import sys
 from pathlib import Path
 
+import httpx
 import psycopg
 from dotenv import dotenv_values
 
@@ -43,12 +44,15 @@ def check_database(url):
 
 def check_gemini(api_key):
     try:
-        status = gemini.key_status(api_key)
+        call = gemini.small_call(api_key)
+    except httpx.HTTPStatusError as error:
+        return False, f"failed (HTTP {error.response.status_code}): check GEMINI_API_KEY"
     except Exception as error:
         return False, f"failed ({type(error).__name__}): check GEMINI_API_KEY and your internet"
-    if status == 200:
-        return True, "connected"
-    return False, f"failed (HTTP {status}): check GEMINI_API_KEY"
+    return True, (
+        f"connected, {call['model']} answered "
+        f"({call['input_tokens']} tokens in, {call['output_tokens']} out, ${call['cost_usd']:.8f}, {call['ms']} ms)"
+    )
 
 
 def run(values):
@@ -70,4 +74,6 @@ def run(values):
 
 
 if __name__ == "__main__":
+    if not ENV_FILE.exists():
+        print("backend/.env does not exist. Values typed into .env.example are not used.")
     sys.exit(0 if run(dotenv_values(ENV_FILE, interpolate=False)) else 1)

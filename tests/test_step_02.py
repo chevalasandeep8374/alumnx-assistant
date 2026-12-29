@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import httpx
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -59,7 +61,7 @@ class Step02(unittest.TestCase):
         self.assertNotIn("fakedbpass", text)
 
     def test_empty_file_says_missing_and_connects_to_nothing(self):
-        with mock.patch("psycopg.connect") as database, mock.patch("httpx.get") as web:
+        with mock.patch("psycopg.connect") as database, mock.patch("httpx.post") as web:
             ok, text = report({})
         self.assertFalse(ok)
         for name in NAMES:
@@ -68,11 +70,26 @@ class Step02(unittest.TestCase):
         web.assert_not_called()
 
     def test_success_when_both_connect(self):
-        with mock.patch("psycopg.connect"), mock.patch("gemini.key_status", return_value=200):
+        answer = httpx.Response(
+            200,
+            json={
+                "answers": {"is_greeting": {"type": "noul", "noul": 0.99, "confidence": 0.99}},
+                "usage": {"total_input_tokens": 100, "total_output_tokens": 0},
+            },
+            request=httpx.Request("POST", "https://example.invalid"),
+        )
+        with mock.patch("psycopg.connect"), mock.patch("httpx.post", return_value=answer):
             ok, text = report(FAKE)
         self.assertTrue(ok)
         self.assertIn("Database: connected", text)
         self.assertIn("Gemini: connected", text)
+        self.assertIn("100 tokens in, 0 out, $0.00001000", text)
+
+    def test_must_rejected_key_fails_and_is_not_shown(self):
+        ok, text = report({"GEMINI_API_KEY": "fakekey"})
+        self.assertFalse(ok)
+        self.assertRegex(text, r"Gemini: failed \(HTTP 4\d\d\)")
+        self.assertNotIn("fakekey", text)
 
 
 if __name__ == "__main__":
