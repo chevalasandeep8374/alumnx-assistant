@@ -1,6 +1,6 @@
 # Progress
 
-**Total: 8.0 / 100**
+**Total: 16.0 / 100**
 
 Points earned = share x step percent. The total is the sum of the points earned.
 The target for each step is 90% with every MUST check passed.
@@ -10,7 +10,7 @@ A dash means the step has not been tested yet, and it counts as 0 points.
 |---:|---|---:|---:|---:|---|
 | 1 | Rules and plan | 4 | 100% | 4.0 | none |
 | 2 | Accounts and secrets | 4 | 100% | 4.0 | none |
-| 3 | Database | 8 | - | 0.0 | - |
+| 3 | Database | 8 | 100% | 8.0 | none |
 | 4 | Gemini and cost | 6 | - | 0.0 | - |
 | 5 | Knowledge Base search | 8 | - | 0.0 | - |
 | 6 | Understand | 6 | - | 0.0 | - |
@@ -25,4 +25,4 @@ A dash means the step has not been tested yet, and it counts as 0 points.
 | 15 | Dashboard | 4 | - | 0.0 | - |
 | 16 | 40-question test | 2 | - | 0.0 | - |
 | 17 | README and video | 1 | - | 0.0 | - |
-| | **Total** | **100** | | **8.0** | |
+| | **Total** | **100** | | **16.0** | |

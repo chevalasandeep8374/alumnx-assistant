@@ -45,6 +45,8 @@ It must:
 | data | PostgreSQL with pgvector on Supabase |
 | jobs | Alumnx Jobs through MCP |
 
+The database is in Frankfurt (eu-central-1), so the Render backend must be in Frankfurt too. This keeps each query fast.
+
 The browser calls `/api` on the web app, which passes it to the backend, so cookies stay on one site.
 
 One message travels like this:
