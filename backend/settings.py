@@ -29,3 +29,7 @@ VECTOR_SIZE = 768
 # Together the waits last just over a minute, so a limit per minute has time to reset.
 GEMINI_TIME_LIMIT_SECONDS = 60
 GEMINI_WAITS_SECONDS = (2, 4, 8, 16, 32)
+
+KNOWLEDGE_BASE_URL = (
+    "https://docs.google.com/document/d/12lz4L7rbOod86ouZ_ir5pd_uwySbnuw6uUKwNaZcd84/export?format=md"
+)
