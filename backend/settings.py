@@ -10,7 +10,7 @@ load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
 DECISION_MODEL = "gemini-decision-2"
 EMBEDDING_MODEL = "gemini-embedding-2"
 WRITING_MODEL = "gemini-3.5-flash-lite"
-# Only for the one retry. When a model has reached its daily limit, the next one takes over.
+# Only for the one retry. When a model has reached its daily limit, is overloaded or is too slow, the next takes over.
 STRONG_MODELS = ("gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.8-flash")
 
 # USD per 1 million tokens, from https://aistudio.google.com/docs/pricing.md.txt
@@ -40,6 +40,11 @@ STRONG_THINKING = "low"
 # Together the waits last just over a minute, so a limit per minute has time to reset.
 GEMINI_TIME_LIMIT_SECONDS = 60
 GEMINI_WAITS_SECONDS = (2, 4, 8, 16, 32)
+
+# A strong model gets one try, and the whole retry gets one minute, because a visitor is waiting. On 30 December 2026,
+# when Gemini was overloaded, 23 of 32 answers from strong models came within 28 seconds.
+STRONG_TIME_LIMIT_SECONDS = 30
+RETRY_TIME_LIMIT_SECONDS = 60
 
 # How long we leave a model alone after its daily limit when Gemini does not say when the limit resets.
 DAILY_LIMIT_WAIT_SECONDS = 3600

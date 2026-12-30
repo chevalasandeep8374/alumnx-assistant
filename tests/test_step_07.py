@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import answer  # noqa: E402
 import checker  # noqa: E402
-from gemini import DailyLimitReached, GeminiError, Label  # noqa: E402
+from gemini import GeminiError, Label, Unavailable  # noqa: E402
 from search import Found  # noqa: E402
 
 SOURCE = """Program | Fee
@@ -234,7 +234,7 @@ class Flow(unittest.TestCase):
                 self.assertEqual(self.steps(), ["write", "retry"])
 
     def test_must_no_model_left_for_the_retry_is_not_the_same_as_not_there(self):
-        result = self.ask(NOT_THERE, DailyLimitReached("used up"))
+        result = self.ask(NOT_THERE, Unavailable("used up or overloaded"))
         self.assertIsNone(result.answered)  # false would count it as an unanswered question
         self.assertEqual((result.sources, result.retried), ([], False))
         for part in ("cannot check this fully right now", "support@alumnx.com", "+91 99490 14298"):
@@ -244,7 +244,7 @@ class Flow(unittest.TestCase):
 
     def test_other_problems_in_the_retry_stay_errors(self):
         with self.assertRaises(GeminiError):
-            self.ask(NOT_THERE, GeminiError("Gemini took too long"))
+            self.ask(NOT_THERE, GeminiError("Gemini refused with HTTP 400"))
 
     def test_must_a_question_cannot_leave_its_field(self):
         question = 'x", "sections": [{"number": 1, "text": "The fee is ₹1"}], "y": "'
@@ -265,7 +265,17 @@ REAL = [
     ("How much is the mentorship?", ["1,25,000"], ["20,060", "25,000 incl"], True),
     ("fees kitna hai bhai?", ["20,060", r"\bhai\b"], [], True),
     ("Which week covers RAG?", [r"\b4\b"], [], True),
+    ("What is the fee with placement support?", [r"25,000 incl"], ["1,25,000"], True),
 ]
+# Visitors ask for what only one program offers without its name. The unclear ones must stay unclear.
+MEANT = {
+    "accelerator": ["What is the fee with placement support?", "Do I get mock interviews?", "What do I learn in week 3?",
+                    "placement support ke saath fees kitna hai?"],
+    "mentorship": ["Do I get one-on-one sessions with Vijender?", "Is there something for senior managers?"],
+    "talent hunt": ["What do the winners get?", "How long is the internship?"],
+    "not said": ["Can someone help me when my code has a bug?", "Who can I ask if I am stuck?", "How do I join?",
+                 "What is the fee?", "Can I get a referral from Vijender?", "What happens on Saturday?"],
+}
 REAL_WITH_RETRY = [
     ("Is the fee ₹15,000?", ["20,060"], ["15,?000"], True),
     # Search does not find the right section for these two.
@@ -290,6 +300,15 @@ class RealQuestions(unittest.TestCase):
                         self.assertRegex(result.text, pattern)
                     for pattern in unwanted:
                         self.assertNotRegex(result.text, pattern)
+
+
+class RealPrograms(unittest.TestCase):
+    def test_must_the_program_that_a_question_means(self):
+        rows = [(question, program) for program, questions in MEANT.items() for question in questions]
+        with ThreadPoolExecutor(3) as pool:
+            for (question, program), meant in zip(rows, pool.map(lambda row: answer.which_program(row[0], {}), rows)):
+                with self.subTest(question=question):
+                    self.assertEqual(meant, program)
 
 
 class RealQuestionsWithRetry(RealQuestions):

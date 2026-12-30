@@ -46,6 +46,7 @@ RETRY = WRITE.format(scope=(
     "- If the question does not say which program it means, answer it for every program that it fits.\n"
 ))
 # Asked about the question alone. A model that also sees the sections always decides from what it just read.
+# Each program needs the words for what only this program offers, because visitors ask for that without its name.
 WHICH_PROGRAM = {"program": {
     "type": "choice",
     "instructions": (
@@ -55,15 +56,15 @@ WHICH_PROGRAM = {"program": {
     "criteria": {
         "accelerator": (
             "The AI FDE Accelerator: the question names it, or speaks of the course, a class, batch, week, lesson, the "
-            "curriculum, a plan or the learning projects."
+            "curriculum, a plan, the learning projects, placement support, placement training or mock interviews."
         ),
         "mentorship": (
-            "The Personalised AI Mentorship: the question names it, or speaks of senior professionals, managers or "
-            "leaders."
+            "The Personalised AI Mentorship: the question names it, or speaks of senior professionals, managers, "
+            "leaders, one-on-one sessions or an AI roadmap for an organisation."
         ),
         "talent hunt": (
-            "The FDE Talent Hunt: the question names it, or speaks of the hunt, contest, challenge, prizes, ranks or "
-            "submitting an entry."
+            "The FDE Talent Hunt: the question names it, or speaks of the hunt, contest, challenge, prizes, winners, "
+            "ranks, the internship or submitting an entry."
         ),
         "not said": (
             "No word in the question points to one program, so people of different programs could ask it, such as "
@@ -117,7 +118,7 @@ def answer(message, earlier=(), follow_up=False, **ids):
         sections = all_sections()
         try:
             reply = write("retry", RETRY, {"question": question, "first_try": problem}, sections, ids)
-        except gemini.DailyLimitReached:
+        except gemini.Unavailable:
             return Answer(with_contact(NOT_CHECKED, sections), None, [], False, question)
         problem = problem_of(reply, sections, question)
     if problem:

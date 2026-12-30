@@ -22,8 +22,10 @@ from settings import (
     GEMINI_TIME_LIMIT_SECONDS,
     GEMINI_WAITS_SECONDS,
     PRICES,
+    RETRY_TIME_LIMIT_SECONDS,
     STRONG_MODELS,
     STRONG_THINKING,
+    STRONG_TIME_LIMIT_SECONDS,
     VECTOR_SIZE,
     WRITING_MODEL,
 )
@@ -42,11 +44,14 @@ class GeminiError(Exception):
         self.status = status
 
 
-class DailyLimitReached(GeminiError):
-    """The free calls of today are used up. Waiting a minute does not help, but another model can."""
+class Unavailable(GeminiError):
+    """The model cannot answer now, but another one may: it is overloaded, too slow or at its daily limit.
 
-    def __init__(self, message, wait_seconds=0):
-        super().__init__(message, 429)
+    Only a daily limit has wait_seconds: the time until it resets.
+    """
+
+    def __init__(self, message, status=None, wait_seconds=0):
+        super().__init__(message, status)
         self.wait_seconds = wait_seconds
 
 
@@ -59,7 +64,7 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
     """Return text, or an object of the given pydantic class.
 
     Instructions and text travel separately, because the text is data and must not give orders.
-    A strong call uses the first strong model that still has calls left today.
+    A strong call takes the first strong model that can answer now.
     """
     body = {
         "store": False,  # Google otherwise keeps the text for up to 55 days
@@ -86,18 +91,22 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
         body["model"] = WRITING_MODEL
         return _call(step, WRITING_MODEL, "interactions", body, read, conversation_id, message_id)
     body["generation_config"] = {"thinking_level": STRONG_THINKING}
+    started = time.perf_counter()
     used_up = database.models_at_daily_limit()
     for model in STRONG_MODELS:
-        if model in used_up:
+        time_left = RETRY_TIME_LIMIT_SECONDS - (time.perf_counter() - started)
+        if model in used_up or time_left <= 0:
             continue
         remember = {"cache_control": {"mode": "off"}} if model in CHARGE_FOR_REMEMBERING else {}
         try:
             return _call(
-                step, model, "interactions", {"model": model, **body, **remember}, read, conversation_id, message_id
+                step, model, "interactions", {"model": model, **body, **remember}, read, conversation_id, message_id,
+                waits=(), time_limit=min(STRONG_TIME_LIMIT_SECONDS, time_left),
             )
-        except DailyLimitReached as limit:
-            database.save_daily_limit(model, limit.wait_seconds)
-    raise DailyLimitReached("Every strong model has reached its daily limit")
+        except Unavailable as problem:
+            if problem.wait_seconds:
+                database.save_daily_limit(model, problem.wait_seconds)
+    raise Unavailable("No strong model can answer now")
 
 
 def decide(step, text, questions, conversation_id=None, message_id=None):
@@ -152,12 +161,15 @@ def _label(question, answer):
     return Label(value, float(answer["confidence"]))
 
 
-def _call(step, model, path, body, read, conversation_id, message_id):
+def _call(
+    step, model, path, body, read, conversation_id, message_id,
+    waits=GEMINI_WAITS_SECONDS, time_limit=GEMINI_TIME_LIMIT_SECONDS,
+):
     """Send one request, read the reply, and save the row whatever happens."""
     started = time.perf_counter()
     reply = {}
     try:
-        reply = _send(path, body)
+        reply = _send(path, body, waits, time_limit)
         return read(reply)
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):
         # "from None" drops the original error, which can quote the visitor's text.
@@ -177,26 +189,28 @@ def _call(step, model, path, body, read, conversation_id, message_id):
         })
 
 
-def _send(path, body):
+def _send(path, body, waits, time_limit):
     """Return the reply as a dictionary. Wait and try again while Gemini is busy."""
-    for wait in (*GEMINI_WAITS_SECONDS, None):
+    for wait in (*waits, None):
         try:
             reply = httpx.post(
                 f"{API}/{path}",
                 headers={"x-goog-api-key": os.environ.get("GEMINI_API_KEY", "")},
                 json=body,
-                timeout=GEMINI_TIME_LIMIT_SECONDS,
+                timeout=time_limit,
             )
         except httpx.TimeoutException:
-            raise GeminiError("Gemini took too long") from None
+            raise Unavailable("Gemini took too long") from None
         except httpx.HTTPError:
-            raise GeminiError("Gemini could not be reached") from None
+            raise Unavailable("Gemini could not be reached") from None
         if reply.status_code == 200:
             return dict(reply.json())
         if _is_daily_limit(reply):
-            raise DailyLimitReached("Gemini's daily limit is reached", _seconds_until_reset(reply))
-        if wait is None or reply.status_code not in BUSY:
+            raise Unavailable("Gemini's daily limit is reached", 429, _seconds_until_reset(reply))
+        if reply.status_code not in BUSY:
             raise GeminiError(f"Gemini refused with HTTP {reply.status_code}", reply.status_code)
+        if wait is None:
+            raise Unavailable(f"Gemini is too busy, HTTP {reply.status_code}", reply.status_code)
         time.sleep(wait + random.random())  # the random part stops many visitors from returning at once
 
 

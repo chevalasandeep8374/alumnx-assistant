@@ -254,7 +254,7 @@ class BusyAndBroken(FakeGemini):
 
 
 class StrongModels(FakeGemini):
-    """The retry goes to the next model only when a model has reached its daily limit."""
+    """The retry goes to the next model when a model cannot answer now."""
 
     MODELS = settings.STRONG_MODELS
 
@@ -291,25 +291,49 @@ class StrongModels(FakeGemini):
 
     def test_must_all_used_up_is_its_own_error(self):
         self.answer(*[self.limit()] * len(self.MODELS))
-        with self.assertRaises(gemini.DailyLimitReached):
+        with self.assertRaises(gemini.Unavailable):
             self.ask(strong=True)
         self.assertEqual(self.called(), list(self.MODELS))
         self.post.reset_mock()
         self.used_up.return_value = set(self.MODELS)
-        with self.assertRaises(gemini.DailyLimitReached):
+        with self.assertRaises(gemini.Unavailable):
             self.ask(strong=True)
         self.post.assert_not_called()
 
-    def test_must_other_problems_do_not_change_the_model(self):
-        busy = http(429, {"error": {"message": "limit: 5 requests per minute. Please retry in 31s."}})
-        self.answer(busy, http(503, {}), http(body=written("Hi")))
-        self.ask(strong=True)
-        self.assertEqual(self.called(), [self.MODELS[0]] * 3)
+    def test_must_an_overloaded_or_slow_model_moves_to_the_next_at_once(self):
+        for name, problem in (
+            ("overloaded", http(503, {})), ("too slow", httpx.ReadTimeout("slow")), ("offline", httpx.ConnectError("x")),
+            ("limit per minute", http(429, {"error": {"message": "5 requests per minute. Please retry in 31s."}})),
+        ):
+            with self.subTest(name):
+                self.post.reset_mock()
+                self.answer(problem, http(body=written("Hi")))
+                self.assertEqual(self.ask(strong=True), "Hi")
+                self.assertEqual(self.called(), list(self.MODELS[:2]))
+        self.sleep.assert_not_called()
+        self.save_limit.assert_not_called()  # it may work again for the next visitor
+
+    def test_must_a_visitor_never_waits_much_longer_than_a_minute(self):
+        now = [0]
+
+        def slow(*args, timeout, **options):
+            now[0] += timeout
+            raise httpx.ReadTimeout("slow")
+
+        self.replace("time.perf_counter", side_effect=lambda: now[0])
+        self.post.side_effect = slow
+        with self.assertRaises(gemini.Unavailable):
+            self.ask(strong=True)
+        self.assertEqual(self.called(), list(self.MODELS[:2]))
+        self.assertEqual([call.kwargs["timeout"] for call in self.post.call_args_list], [30, 30])
+
+    def test_must_a_wrong_request_does_not_change_the_model(self):
+        """Another model would refuse it too, and switching would hide our own mistake."""
         self.answer(http(400, {}))
         with self.assertRaises(gemini.GeminiError) as caught:
             self.ask(strong=True)
-        self.assertNotIsInstance(caught.exception, gemini.DailyLimitReached)
-        self.save_limit.assert_not_called()
+        self.assertNotIsInstance(caught.exception, gemini.Unavailable)
+        self.assertEqual(self.called(), [self.MODELS[0]])
 
     def test_must_every_strong_model_gets_the_same_request(self):
         requests = []
@@ -326,7 +350,7 @@ class StrongModels(FakeGemini):
 
     def test_the_daily_limit_of_the_writing_model_uses_no_strong_model(self):
         self.answer(self.limit())
-        with self.assertRaises(gemini.DailyLimitReached):
+        with self.assertRaises(gemini.Unavailable):
             self.ask()
         self.assertEqual(self.called(), [settings.WRITING_MODEL])
 
