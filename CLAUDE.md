@@ -86,6 +86,13 @@ So "Which program fits me?" after "I am a CXO in a bank" searches for senior pro
 
 Start the backend from the project root: `backend\.venv\Scripts\python -m uvicorn main:app --app-dir backend`. Try it at http://127.0.0.1:8000/docs.
 
+**The chat page:** `web/components/Assistant.tsx` holds all chats and what is open. Only `web/lib/api.ts` calls the backend, and it turns every failure into one `Problem` with a text for the visitor.
+The address holds the open chat (`/?chat=ID`), so a reload opens it again. `web/next.config.ts` passes `/api` on and waits up to 2 minutes.
+Answers are shown as text. Never use `dangerouslySetInnerHTML`.
+
+Start the page in a second terminal, also from the project root: `npm.cmd --prefix web run dev`. Open http://localhost:3000. PowerShell blocks plain `npm` on this computer.
+The browser tests are in `web/tests` and use a made-up backend, so they cost nothing: `npm.cmd --prefix web test`.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.

@@ -1,0 +1,75 @@
+// A made-up backend with the same addresses and replies as backend/main.py. The text of a message chooses what happens.
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+
+const ANSWERS = {
+  html: '<img src=x onerror="window.hacked = true"><b>bold</b> <script>window.hacked = true</script>',
+  links: "See https://alumnx.com/jobs?a=1. Register at alumnx.com/fde-talent-hunt, or write to support@alumnx.com.",
+};
+const SOURCES = ["3. Our programs and curriculum > 3.1 AI FDE Accelerator > The two plans", "3. Our programs and curriculum"];
+const STEPS = [
+  { step: "understand", model: "gemini-decision-2", input_tokens: 1700, output_tokens: 0, cost_usd: 0.00017, ms: 900 },
+  { step: "complete question", model: "gemini-3.5-flash-lite", input_tokens: 230, output_tokens: 10, cost_usd: 0.000094, ms: 1200 },
+  { step: "write", model: "gemini-3.5-flash-lite", input_tokens: 1900, output_tokens: 80, cost_usd: 0.00077, ms: 2100 },
+];
+const visitors = new Map(); // the cookie -> the chats of this visitor
+let messageId = 0;
+
+const total = (steps) => ({
+  input_tokens: steps.reduce((sum, step) => sum + step.input_tokens, 0),
+  output_tokens: steps.reduce((sum, step) => sum + step.output_tokens, 0),
+  cost_usd: steps.reduce((sum, step) => sum + step.cost_usd, 0),
+});
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const save = (chat, message) => {
+  chat.messages.push({ id: ++messageId, created_at: new Date().toISOString(), ...message });
+  chat.last_message_at = new Date().toISOString();
+  return messageId;
+};
+
+async function answer(text, chat) {
+  save(chat, { role: "user", text });
+  await wait(text.includes("slow") ? 4000 : 400);
+  if (text.includes("broken") && !chat.broken) {
+    chat.broken = true; // only the first time, so "Try again" works
+    return [503, { error: "Sorry, something went wrong on our side. Please try again in a moment.", chat_id: chat.id }];
+  }
+  const reply = ANSWERS[text] ?? `Answer to: ${text}`;
+  const message_id = save(chat, { role: "assistant", text: reply, sources: SOURCES, steps: STEPS });
+  return [200, { chat_id: chat.id, message_id, answer: reply, answered: true, sources: SOURCES, steps: STEPS, total: total(STEPS) }];
+}
+
+async function handle(request, body) {
+  const cookie = request.headers.cookie?.match(/visitor=([\w-]+)/)?.[1];
+  const chats = visitors.get(cookie) ?? [];
+  const path = request.url.replace("/api/", "");
+  if (path === "chats") {
+    const rows = chats.map(({ id, title, last_message_at }) => ({ id, title, last_message_at }));
+    return [200, rows.sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))];
+  }
+  if (path.startsWith("chats/")) {
+    const chat = chats.find((one) => one.id === path.slice(6));
+    if (!chat) return [404, { error: "This chat does not exist." }];
+    return [200, { ...chat, total: total(chat.messages.flatMap((message) => message.steps ?? [])) }];
+  }
+  const { text, chat_id } = JSON.parse(body);
+  if (text.includes("limit")) {
+    return [429, { error: "You sent many messages in a short time. Please wait a few minutes and try again.", chat_id: null }];
+  }
+  let chat = chats.find((one) => one.id === chat_id);
+  let visitor = cookie;
+  if (!chat) {
+    chat = { id: randomUUID(), title: text.slice(0, 50), messages: [] };
+    visitor = visitors.has(cookie) ? cookie : randomUUID();
+    visitors.set(visitor, [...chats, chat]);
+  }
+  return [...(await answer(text, chat)), visitor];
+}
+
+createServer(async (request, response) => {
+  let body = "";
+  for await (const part of request) body += part;
+  const [status, reply, visitor] = await handle(request, body);
+  if (visitor) response.setHeader("set-cookie", `visitor=${visitor}; HttpOnly; Path=/; SameSite=lax`);
+  response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(reply));
+}).listen(Number(process.argv[2]), "127.0.0.1");

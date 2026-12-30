@@ -37,3 +37,7 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Browser tests
+test-results/
+playwright-report/

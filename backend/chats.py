@@ -1,15 +1,14 @@
 """Save and read visitors, chats and messages. Every read asks for the visitor, so nobody sees another one's chat."""
 
+from collections import defaultdict
+
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 import database
 from settings import RECENT_MESSAGES, TITLE_LENGTH
 
-STEPS = """
-    select step, model, input_tokens, output_tokens, cost_usd::float8 as cost_usd, ms
-    from model_calls where {} = %s order by id
-"""
+STEP = "step, model, input_tokens, output_tokens, cost_usd::float8 as cost_usd, ms"
 
 
 def open_chat(visitor, chat, message):
@@ -85,7 +84,9 @@ def save_answer(ids, text, topic, answered, sources):
             " values (%s, 'assistant', %s, %s, %s, %s) returning id",
             [ids["conversation_id"], text, topic, answered, Jsonb(sources)]
         ).fetchone()
-        return answer["id"], rows.execute(STEPS.format("message_id"), [ids["message_id"]]).fetchall()
+        return answer["id"], rows.execute(
+            f"select {STEP} from model_calls where message_id = %s order by id", [ids["message_id"]]
+        ).fetchall()
 
 
 def list_chats(visitor):
@@ -110,8 +111,21 @@ def read_chat(visitor, chat):
             "select id, role, text, answered, sources, created_at from messages where conversation_id = %s order by id",
             [chat]
         ).fetchall()
-        steps = rows.execute(STEPS.format("conversation_id"), [chat]).fetchall()
-    return {**found, "messages": messages, "total": total_of(steps)}
+        steps = rows.execute(
+            f"select message_id, {STEP} from model_calls where conversation_id = %s order by id", [chat]
+        ).fetchall()
+    return {**found, "messages": with_steps(messages, steps), "total": total_of(steps)}
+
+
+def with_steps(messages, steps):
+    """Give each answer its steps. The cost rows point to the visitor's message, which stands before the answer."""
+    by_message = defaultdict(list)
+    for step in steps:
+        by_message[step.pop("message_id")].append(step)
+    for question, answer in zip(messages, messages[1:]):
+        if answer["role"] == "assistant":
+            answer["steps"] = by_message[question["id"]]
+    return messages
 
 
 def total_of(steps):

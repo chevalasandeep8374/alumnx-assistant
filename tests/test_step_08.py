@@ -214,6 +214,8 @@ class Visitors(FakeGemini):
         self.assertEqual([(m["role"], m["text"]) for m in chat["messages"]], [
             ("user", "first"), ("assistant", "We teach AI."), ("user", "more"), ("assistant", "We teach AI.")])
         self.assertAlmostEqual(chat["total"]["cost_usd"], 2 * total["cost_usd"], places=9)
+        steps = [[step["step"] for step in message.get("steps", [])] for message in chat["messages"]]
+        self.assertEqual(steps, [[], ["understand", "search", "write"]] * 2)  # the page shows them after a reload
         self.assertEqual(TestClient(app).get("/api/chats").json(), [])
 
     def test_the_title_is_the_start_of_the_first_message(self):
