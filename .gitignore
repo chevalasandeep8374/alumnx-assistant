@@ -5,6 +5,9 @@
 *.pem
 *.key
 
+# The MCP settings of Claude Code can hold the secret MCP link
+.mcp.json
+
 # Python
 __pycache__/
 *.py[cod]

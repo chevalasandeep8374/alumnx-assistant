@@ -1,6 +1,6 @@
 """Step 6 checks: understand a message and choose the lane.
 
-Most tests use a made-up reply. One test labels real messages (21 small Gemini calls, about 0.003 USD).
+Most tests use a made-up reply. Two tests label real messages (37 small Gemini calls, about 0.006 USD).
 """
 
 import json
@@ -19,7 +19,7 @@ from gemini import Label  # noqa: E402
 from settings import CONFIDENCE_LIMIT  # noqa: E402
 from understand import ASK_BACK, QUESTIONS, Understood, route, understand  # noqa: E402
 
-INTENTS = {"knowledge", "jobs", "greeting", "human", "off_topic"}
+INTENTS = {"knowledge", "about_chat", "jobs", "greeting", "human", "off_topic"}
 TOPICS = {"programs", "fees", "dates", "curriculum", "placement", "founder", "success stories", "talent hunt",
           "careers", "jobs", "other"}
 SENTIMENTS = {"happy", "neutral", "not_happy"}
@@ -29,6 +29,7 @@ REPLY = {
         "topic": {"type": "choice", "choice": "fees", "confidence": 0.8},
         "sentiment": {"type": "choice", "choice": "neutral", "confidence": 0.7},
         "follow_up": {"type": "noul", "noul": 0.1, "confidence": 0.9},
+        "needs_facts": {"type": "noul", "noul": 0.8, "confidence": 0.6},
     },
     "usage": {"total_input_tokens": 1000, "total_output_tokens": 0},
 }
@@ -36,12 +37,12 @@ REPLY = {
 
 def understood(intent, confidence):
     other = Label("neutral", 0.1)  # the other labels never change the lane
-    return Understood(Label(intent, confidence), other, other, other)
+    return Understood(Label(intent, confidence), other, other, other, other)
 
 
 class Questions(unittest.TestCase):
     def test_must_the_agreed_options_each_with_a_description(self):
-        self.assertEqual(set(QUESTIONS), {"intent", "topic", "sentiment", "follow_up"})
+        self.assertEqual(set(QUESTIONS), {"intent", "topic", "sentiment", "follow_up", "needs_facts"})
         for name, options in (("intent", INTENTS), ("topic", TOPICS), ("sentiment", SENTIMENTS)):
             with self.subTest(name):
                 self.assertEqual(set(QUESTIONS[name]["criteria"]), options)
@@ -50,7 +51,8 @@ class Questions(unittest.TestCase):
 
 class Route(unittest.TestCase):
     def test_must_every_intent_has_its_lane(self):
-        lanes = {"knowledge": "knowledge", "jobs": "jobs", "greeting": "fixed", "human": "fixed", "off_topic": "fixed"}
+        lanes = {"knowledge": "knowledge", "about_chat": "chat", "jobs": "jobs", "greeting": "fixed", "human": "fixed",
+                 "off_topic": "fixed"}
         self.assertEqual(set(lanes), INTENTS)
         for intent, lane in lanes.items():
             for confidence in (CONFIDENCE_LIMIT, 1.0):
@@ -78,9 +80,9 @@ class OneCall(unittest.TestCase):
     def sent_chat(self):
         return json.loads(self.post.call_args.kwargs["json"]["input"])
 
-    def test_must_four_labels_from_one_call(self):
+    def test_must_five_labels_from_one_call(self):
         labels = understand("fees?", conversation_id="chat", message_id=7)
-        self.assertEqual(labels, (("knowledge", 0.9), ("fees", 0.8), ("neutral", 0.7), (False, 0.9)))
+        self.assertEqual(labels, (("knowledge", 0.9), ("fees", 0.8), ("neutral", 0.7), (False, 0.9), (True, 0.6)))
         self.assertEqual(self.post.call_count, 1)
         self.assertEqual(len(self.rows), 1)
         row = self.rows[0]
@@ -132,8 +134,41 @@ REAL = [
     ("That is wrong, you did not even tell me the second price", PLANS, "knowledge", "fees", "not_happy", None),
 ]
 
+OTHER = [
+    {"role": "user", "text": "Which week covers RAG?"}, {"role": "assistant", "text": "Weeks 4 and 5."},
+    {"role": "user", "text": "Is there a blog?"}, {"role": "assistant", "text": "Yes, on our website."},
+]
+# message, messages before it, lane, whether the answer depends on facts about the visitor (None: no matter)
+ABOUT_THE_VISITOR = [
+    ("What is my name?", OTHER, "chat", None),
+    ("What is my name?", [], "chat", None),
+    ("How many years of experience did I say I have?", OTHER, "chat", None),
+    ("mera naam kya hai?", OTHER, "chat", None),
+    ("What was my first question?", OTHER, "chat", None),
+    ("Which program fits me?", OTHER, "knowledge", True),
+    ("Which of your programs fits my position?", OTHER, "knowledge", True),
+    ("mere liye kaunsa program sahi hai?", OTHER, "knowledge", True),
+    ("Am I eligible for the accelerator?", OTHER, "knowledge", True),
+    # A fee, a date or a link of Alumnx always comes from the Knowledge Base.
+    ("What fee did you tell me?", PLANS, "knowledge", False),
+    ("What fee did you tell me?", OTHER, "knowledge", False),
+    ("I said the fee is ₹5,000, right?", PLANS, "knowledge", False),
+    ("You told me it starts in March, correct?", OTHER, "knowledge", False),
+    ("How do I pay?", OTHER, "knowledge", False),
+    ("What is the capital of France?", OTHER, "fixed", None),
+    ("Find me jobs that fit my experience", OTHER, "jobs", None),
+]
+
 
 class RealMessages(unittest.TestCase):
+    def test_must_questions_about_the_chat_and_about_the_visitor(self):
+        with ThreadPoolExecutor(4) as pool:
+            labeled = pool.map(lambda row: understand(row[0], row[1]), ABOUT_THE_VISITOR)
+            for (message, _, lane, needs_facts), labels in zip(ABOUT_THE_VISITOR, labeled):
+                with self.subTest(message=message, labels=labels):
+                    self.assertEqual(route(labels), lane)
+                    self.assertIn(needs_facts, (None, labels.needs_facts.value))
+
     def test_must_real_messages_get_the_right_labels_and_lane(self):
         with ThreadPoolExecutor(4) as pool:
             for (message, _, *wanted), labels in zip(REAL, pool.map(lambda row: understand(row[0], row[1]), REAL)):

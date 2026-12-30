@@ -36,7 +36,13 @@ QUESTIONS = {
                 "career advice. Also when Alumnx may not have published the answer, such as a discount or a hostel. "
                 "Also when the visitor asks for help to get placed or hired, because that is a question about "
                 "placement support. Also when the visitor says which information an answer left out, because they "
-                "still want it."
+                "still want it. Also when they ask what the assistant said earlier about any of this, or want such a "
+                "fact confirmed, such as \"what fee did you tell me?\" or \"I said it starts in May, right?\"."
+            ),
+            "about_chat": (
+                "What the visitor told the assistant about themselves, or what this conversation was about: they ask "
+                "for something they said before, such as their own name, job, experience, skills, city or goal, or ask "
+                "what they asked first. Not for a fact about Alumnx, such as a fee, a date or a program."
             ),
             "jobs": (
                 "Job openings: the visitor asks to find, list or recommend jobs, asks which jobs fit their resume or "
@@ -115,16 +121,32 @@ QUESTIONS = {
             ),
         },
     },
+    "needs_facts": {
+        "type": "noul",
+        "instructions": CONTEXT + "Does the answer to `latest_message` depend on facts about the visitor?",
+        "criteria": {
+            "true_description": (
+                "The right answer is different for different people, because it depends on this visitor's job, "
+                "experience, skills, city or goals, for example \"which program fits me?\", \"am I eligible?\", "
+                "\"is it worth it for someone like me?\" or \"what should I learn first?\"."
+            ),
+            "false_description": (
+                "Everybody gets the same answer, for example a fee, a date, a link, what a program includes or how "
+                "to join, also when the visitor says \"I\" or \"me\", such as \"how do I pay?\"."
+            ),
+        },
+    },
 }
 
 
 class Understood(NamedTuple):
-    """Four labels. Each one has a value and a confidence from 0 to 1."""
+    """Five labels. Each one has a value and a confidence from 0 to 1."""
 
     intent: gemini.Label
     topic: gemini.Label
     sentiment: gemini.Label
     follow_up: gemini.Label
+    needs_facts: gemini.Label
 
 
 def understand(message, earlier=(), conversation_id=None, message_id=None):
@@ -135,14 +157,16 @@ def understand(message, earlier=(), conversation_id=None, message_id=None):
 
 
 def route(understood):
-    """Choose the lane: "knowledge" (lane A), "jobs" (lane B), "fixed" (a ready reply) or "ask" (ASK_BACK)."""
+    """Choose the lane: "knowledge" (lane A), "jobs" (lane B), "chat" (about this chat), "fixed" or "ask" (ASK_BACK)."""
     if understood.intent.confidence < CONFIDENCE_LIMIT:
         return "ask"
     if understood.intent.value == "knowledge":
         return "knowledge"
     if understood.intent.value == "jobs":
         return "jobs"
-    return "fixed"  # greeting, human and off_topic
+    if understood.intent.value == "about_chat":
+        return "chat"
+    return "fixed"  # a ready reply for greeting, human and off_topic
 
 
 if __name__ == "__main__":

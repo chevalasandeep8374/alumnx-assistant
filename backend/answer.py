@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 import checker
 import database
 import gemini
-from memory import summary_of
+from memory import chat_text, summary_of
 from search import all_sections, search
 from understand import understand
 
@@ -23,6 +23,12 @@ COMPLETE = (
     "`latest_message` as one question that is clear without them: replace words like \"it\" or \"the second one\" with the name they stand for, such as the "
     "program or plan. If the chat is about one program and the message could be about it, name that program. Keep the "
     "visitor's language, meaning and numbers. Do not answer it and do not add anything else. Return only the question."
+)
+ADD_FACTS = (
+    " The answer depends on who the visitor is. So begin the question with what the visitor said about themselves that "
+    "matters for it, such as their job, years of experience, skills or goal, for example \"I am a nurse with 4 years "
+    "of experience. Which course fits me?\". Take these facts only from what the visitor said. If they said nothing "
+    "that matters, add nothing."
 )
 WRITE = """You are the friendly assistant of Alumnx AI Labs, a company in Hyderabad that teaches AI.
 Answer `question` only with facts from `sections`, which come from the company's own document.
@@ -58,7 +64,8 @@ WHICH_PROGRAM = {"program": {
     "criteria": {
         "accelerator": (
             "The AI FDE Accelerator: the question names it, or speaks of the course, a class, batch, week, lesson, the "
-            "curriculum, a plan, the learning projects, placement support, placement training or mock interviews."
+            "curriculum, a plan, the learning projects, placement support, placement training or mock interviews. Also "
+            "when an engineer or a programmer asks which program fits them."
         ),
         "mentorship": (
             "The Personalised AI Mentorship: the question names it, or speaks of senior professionals, managers, "
@@ -105,7 +112,8 @@ class LaneA(TypedDict, total=False):
     """What travels through the boxes of lane A."""
 
     message: str
-    follow_up: bool
+    follow_up: bool  # it makes no sense without the earlier chat
+    needs_facts: bool  # the answer depends on facts about the visitor
     earlier: list  # the last messages before this one, oldest first: {"role": ..., "text": ...}
     older: list  # the messages before those, when the summary does not cover them yet
     summary: str
@@ -121,8 +129,11 @@ class LaneA(TypedDict, total=False):
 
 
 def complete_question(state):
-    needs_chat = state["follow_up"] and state["earlier"]
-    return {"question": complete(state) if needs_chat else state["message"]}
+    return {"question": complete(state) if needs_chat(state) else state["message"]}
+
+
+def needs_chat(state):
+    return bool(state["earlier"]) and (state["follow_up"] or state["needs_facts"])
 
 
 def search_sections(state):
@@ -162,7 +173,7 @@ def check_program(state):
     if program in ("several", "none"):
         return question, None
     meant = which_program(question, state["ids"])
-    if meant == "not said" and state["earlier"] and not state["follow_up"]:  # it may have been named earlier
+    if meant == "not said" and state["earlier"] and not needs_chat(state):  # it may have been named earlier
         question = complete(state)
         meant = which_program(question, state["ids"])
     if meant == program:
@@ -194,17 +205,19 @@ def build():
 LANE_A = build()
 
 
-def answer(message, earlier=(), follow_up=False, **ids):
+def answer(message, earlier=(), follow_up=False, needs_facts=False, **ids):
     """Send one question through lane A alone, without the other boxes of the agent."""
     state = LANE_A.invoke({
-        "message": message, "follow_up": follow_up, "earlier": list(earlier), "older": [], "summary": "", "ids": ids
+        "message": message, "follow_up": follow_up, "needs_facts": needs_facts, "earlier": list(earlier), "older": [],
+        "summary": "", "ids": ids
     })
     return Answer(state["text"], state["answered"], state["sources"], "retried" in state, state["question"])
 
 
 def complete(state):
-    chat = {"summary": summary_of(state), "earlier_messages": state["earlier"], "latest_message": state["message"]}
-    return gemini.generate("complete question", COMPLETE, json.dumps(chat, ensure_ascii=False), **state["ids"]).strip()
+    instructions = COMPLETE + ADD_FACTS if state["needs_facts"] else COMPLETE
+    text = chat_text(state, summary_of(state))
+    return gemini.generate("complete question", instructions, text, **state["ids"]).strip()
 
 
 def write(step, instructions, data, sections, ids):
@@ -251,8 +264,8 @@ def try_out(visitor):
             "insert into messages (conversation_id, role, text) values (%s, 'user', %s) returning id", chat, message
         )}
         try:
-            follow_up = bool(earlier) and understand(message, earlier, **ids).follow_up.value
-            result = answer(message, earlier, follow_up, **ids)
+            understood = understand(message, earlier, **ids)
+            result = answer(message, earlier, understood.follow_up.value, understood.needs_facts.value, **ids)
         except gemini.GeminiError as error:
             print(f"\nNo answer: {error}.")
             continue

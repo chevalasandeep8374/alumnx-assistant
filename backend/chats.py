@@ -66,6 +66,16 @@ def save_summary(chat, summary, until):
         )
 
 
+def said_before(conversation_id, message_id):
+    """Everything that the visitor wrote in this chat before this message."""
+    with database.connect() as connection:
+        rows = connection.execute(
+            "select text from messages where conversation_id = %s and id < %s and role = 'user' order by id",
+            [conversation_id, message_id]
+        ).fetchall()
+    return "\n".join(text for text, in rows)
+
+
 def save_answer(ids, text, topic, answered, sources):
     """Save the answer. Return its id and what every step for this message cost."""
     with database.connect() as connection:

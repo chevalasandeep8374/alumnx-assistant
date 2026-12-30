@@ -1,6 +1,7 @@
 """Step 8 checks: the agent and the backend.
 
-Most tests use the real database and a made-up Gemini, and undo everything. RealChat asks two real questions.
+Most tests use the real database and a made-up Gemini, and undo everything. RealChat and RealMemory ask real
+questions (about 25 writing calls, 0.02 USD).
 """
 
 import json
@@ -25,12 +26,14 @@ import chats  # noqa: E402
 import database  # noqa: E402
 import guard  # noqa: E402
 import memory  # noqa: E402
+import recall  # noqa: E402
 import settings  # noqa: E402
 from main import app  # noqa: E402
 
 PRIVATE = "my secret salary is 77 lakh"
 GOOD = {"sections": [1], "program": "none", "found": True, "answer": "We teach AI."}
 NOT_THERE = {"sections": [], "program": "none", "found": False, "answer": ""}
+YOU_SAID = {"said": "3 years", "about_alumnx": False, "answer": "You said you have 3 years of experience."}
 
 
 class OneConnection(unittest.TestCase):
@@ -64,8 +67,10 @@ class FakeGemini(OneConnection):
     def setUp(self):
         super().setUp()
         self.calls = []  # what was asked, and the input that was sent
-        self.labels = {"intent": "knowledge", "topic": "fees", "sentiment": "neutral", "follow_up": 0.1}
+        self.labels = {"intent": "knowledge", "topic": "fees", "sentiment": "neutral", "follow_up": 0.1,
+                       "needs_facts": 0.1}
         self.drafts = [GOOD]  # the last one is used again and again
+        self.recall = YOU_SAID
         self.confidence = 0.95
         self.gemini = self.replace("httpx.post", side_effect=self.reply)
 
@@ -80,12 +85,25 @@ class FakeGemini(OneConnection):
                        for name, question in json["questions"].items()}
             return httpx.Response(200, json={"answers": answers, "usage": usage})
         instructions = json["system_instruction"]
-        name = {memory.SUMMARIZE: "summary", answer.COMPLETE: "complete question"}.get(instructions, "write")
+        name = {memory.SUMMARIZE: "summary", recall.RECALL: "answer from chat", answer.COMPLETE: "complete question",
+                answer.COMPLETE + answer.ADD_FACTS: "complete with facts"}.get(instructions, "write")
         self.calls.append((name, json["input"]))
-        text = {"summary": f"Summary {len(self.asked('summary'))}", "complete question": "What does it cost?"}.get(name)
-        text = text or globals()["json"].dumps(self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0])
+        if name.startswith("complete"):
+            text = "What does it cost?"
+        else:
+            text = globals()["json"].dumps(self.written(name))
         step = {"type": "model_output", "content": [{"type": "text", "text": text}]}
         return httpx.Response(200, json={"status": "completed", "steps": [step], "usage": usage})
+
+    def written(self, name):
+        if name == "summary":
+            return {"visitor": f"facts {len(self.asked(name))}", "chat": "fees"}
+        if name == "answer from chat":
+            return self.recall
+        return self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0]
+
+    def names(self):
+        return [name for name, _ in self.calls]
 
     def asked(self, name):
         return [json.loads(text) for asked, text in self.calls if asked == name]
@@ -270,13 +288,85 @@ class Memory(FakeGemini):
         self.send("and that?", chat)
         summary, complete = self.asked("summary"), self.asked("complete question")
         self.assertEqual([m["text"] for m in summary[0]["messages"]], ["question 0", "We teach AI."] * 1 + ["question 1", "We teach AI."])
-        self.assertEqual(complete[0]["summary"], "Summary 1")
+        self.assertEqual(complete[0]["summary"], "About the visitor: facts 1\nAbout the chat: fees")
         self.assertEqual([m["text"] for m in complete[0]["earlier_messages"]][::2], ["question 2", "question 3", "question 4"])
         self.assertEqual(complete[0]["latest_message"], "and that?")
         self.send("and this?", chat)  # two messages became old since then: only they are new for the summary
         summary = self.asked("summary")
-        self.assertEqual((summary[1]["summary"], [m["text"] for m in summary[1]["messages"]][::2]), ("Summary 1", ["question 2"]))
-        self.assertEqual(self.one("select summary from conversations where id = %s", chat), ("Summary 2",))
+        self.assertEqual((summary[1]["summary"], [m["text"] for m in summary[1]["messages"]][::2]), (complete[0]["summary"], ["question 2"]))
+        self.assertEqual(self.one("select summary from conversations where id = %s", chat),
+                         ("About the visitor: facts 2\nAbout the chat: fees",))
+
+    def test_must_facts_about_the_visitor_are_added_only_when_the_answer_needs_them(self):
+        self.labels["needs_facts"] = 0.9
+        chat = self.send("Which program fits me?").json()["chat_id"]
+        self.assertEqual(self.names(), ["understand", "search", "write"])  # nothing was said before
+        self.calls.clear()
+        self.send("Which program fits me?", chat)
+        self.assertEqual(self.names(), ["understand", "complete with facts", "search", "write"])
+        self.calls.clear()
+        self.labels.update(needs_facts=0.1, follow_up=0.9)
+        self.send("and that?", chat)
+        self.assertEqual(self.names(), ["understand", "complete question", "search", "write"])
+
+
+class AboutThisChat(FakeGemini):
+    def ask(self, before="I have 3 years of experience", question="How many years did I say?", **changes):
+        """Send one message, then a question about the chat."""
+        self.labels["intent"] = "knowledge"
+        chat = self.send(before).json()["chat_id"]
+        self.calls.clear()
+        self.labels["intent"] = "about_chat"
+        self.recall = {**YOU_SAID, **changes}
+        return self.send(question, chat).json()
+
+    def test_must_the_answer_comes_from_the_chat_without_a_search(self):
+        body = self.ask()
+        self.assertEqual((body["answer"], body["answered"], body["sources"]), (YOU_SAID["answer"], None, []))
+        self.assertEqual([step["step"] for step in body["steps"]], ["understand", "answer from chat"])
+        sent = self.asked("answer from chat")[0]
+        self.assertEqual([m["text"] for m in sent["earlier_messages"]], ["I have 3 years of experience", "We teach AI."])
+        self.assertEqual((sent["summary"], sent["latest_message"]), ("", "How many years did I say?"))
+
+    def test_must_a_fact_that_was_never_given_is_not_guessed(self):
+        body = self.ask(said="", answer="You said 9 years.")
+        self.assertEqual((body["answer"], body["answered"]), (recall.NOT_SAID, None))
+
+    def test_must_only_numbers_that_the_visitor_wrote_before_are_shown(self):
+        for name, before, question, written in (
+            ("from the assistant", "How long is it?", "How long did you say?", "You said 6 weeks."),
+            ("only in this question", "Hello", "I said 5 years, right?", "You said 5 years."),
+            ("a price", "I have 5 years", "I said the fee is ₹5,000, right?", "You said the fee is ₹5,000."),
+        ):
+            with self.subTest(name):
+                self.labels["intent"] = "knowledge"
+                chat = self.send(before).json()["chat_id"]
+                self.one("insert into messages (conversation_id, role, text)"
+                         " values (%s, 'assistant', 'It takes 6 weeks.') returning id", chat)
+                self.calls.clear()
+                self.labels["intent"] = "about_chat"
+                self.recall = {**YOU_SAID, "answer": written}
+                self.assertEqual(self.send(question, chat).json()["answer"], "We teach AI.")
+                self.assertEqual(self.names(), ["understand", "answer from chat", "complete question", "search", "write"])
+
+    def test_must_a_number_from_another_chat_is_not_enough(self):
+        self.send("I have 3 years of experience")
+        self.assertEqual(self.ask("Hello")["answer"], "We teach AI.")
+
+    def test_must_a_question_about_alumnx_goes_to_the_knowledge_base(self):
+        body = self.ask("I think the fee is ₹5,000", "What fee did you tell me?", about_alumnx=True, answer="₹5,000")
+        self.assertEqual((body["answer"], body["answered"], len(body["sources"])), ("We teach AI.", True, 1))
+
+    def test_must_a_long_chat_pays_for_the_summary_only_once(self):
+        chat = self.send("first").json()["chat_id"]
+        for _ in range(3):
+            self.send("more", chat)
+        self.calls.clear()
+        self.labels["intent"] = "about_chat"
+        self.recall = {**YOU_SAID, "about_alumnx": True}
+        self.send("What fee did you tell me?", chat)
+        self.assertEqual(self.names(), ["understand", "summary", "answer from chat", "complete question", "search", "write"])
+        self.assertIn("facts 1", self.asked("complete question")[0]["summary"])
 
 
 class Failures(FakeGemini):
@@ -315,7 +405,7 @@ class Failures(FakeGemini):
 class Graph(unittest.TestCase):
     def test_must_the_boxes_follow_the_route(self):
         self.assertEqual(set(agent.AGENT.get_graph().nodes) - {"__start__", "__end__"}, {
-            "guard", "load memory", "understand", "route", "lane A", "lane B", "reply and record"})
+            "guard", "load memory", "understand", "route", "lane A", "lane B", "about this chat", "reply and record"})
         self.assertEqual(set(answer.LANE_A.get_graph().nodes) - {"__start__", "__end__"}, {
             "complete question", "search", "write", "check"})
 
@@ -328,6 +418,82 @@ class RealChat(OneConnection):
         self.assertIn("25,000", body["answer"])
         self.assertIn("complete question", [step["step"] for step in body["steps"]])
         self.assertLess(body["total"]["cost_usd"], 0.05)
+
+
+FILLERS = [
+    ("Which week covers RAG?", "Weeks 4 and 5 of the AI FDE Accelerator cover RAG."),
+    ("Is there a blog?", "Yes, you can find our blog on our website."),
+    ("Who is Vijender?", "Vijender Pochampally is our founder. He has 20+ years of experience in technology."),
+    ("What does the accelerator cost?", "The Standard plan costs ₹20,060 including GST."),
+]
+OFFICE = "We are based in Hyderabad."
+
+
+class RealMemory(OneConnection):
+    """The chats are written straight into the database, so only the questions cost something."""
+
+    def chat_with(self, *pairs):
+        visitor = self.one("insert into visitors default values returning id")[0]
+        self.browser.cookies.set("visitor", str(visitor))
+        self.chat = self.one("insert into conversations (visitor_id) values (%s) returning id", visitor)[0]
+        self.say(*pairs)
+
+    def say(self, *pairs):
+        for pair in pairs:
+            for role, text in zip(("user", "assistant"), pair):
+                self.one("insert into messages (conversation_id, role, text) values (%s, %s, %s) returning id",
+                         self.chat, role, text)
+
+    def ask(self, question):
+        body = self.send(question, str(self.chat)).json()
+        self.steps = [step["step"] for step in body["steps"]]
+        return body
+
+    def test_must_name_and_years_of_experience(self):
+        self.chat_with(("My name is Ravi and I have 3 years of experience in Java. How do I contact you?", OFFICE))
+        for question, fact in (("What is my name?", "Ravi"), ("How many years of experience did I say I have?", r"\b3\b")):
+            with self.subTest(question):
+                body = self.ask(question)
+                self.assertRegex(body["answer"], fact)
+                self.assertRegex(body["answer"], "(?i)^you (said|told|mentioned)")
+                self.assertEqual((self.steps, body["answered"]), (["understand", "answer from chat"], None))
+
+    def test_must_a_cxo_is_sent_to_the_mentorship(self):
+        self.chat_with(("I am a CXO in a bank", agent.ASK_BACK), *FILLERS)  # the fact is only in the summary
+        body = self.ask("Which program fits me?")
+        self.assertIn("complete question", self.steps)
+        self.assertRegex(body["answer"], "Personalised AI Mentorship")
+        self.assertNotIn("Accelerator", body["answer"])
+        self.assertTrue(body["answered"])
+        self.assertRegex(" ".join(body["sources"]), "Mentorship|programs")
+
+    def test_must_a_fact_that_was_never_given(self):
+        self.chat_with(("I am a CXO in a bank. Where is your office?", OFFICE), *FILLERS[:2])
+        body = self.ask("What is my name?")
+        self.assertEqual((body["answer"], body["answered"]), (recall.NOT_SAID, None))
+
+    def test_must_a_wrong_fee_is_not_confirmed(self):
+        self.chat_with(("I have 3 years of experience in Java.", agent.ASK_BACK), FILLERS[3])
+        for question in ("I said the fee is ₹5,000, right?", "What fee did you tell me?"):
+            with self.subTest(question):
+                body = self.ask(question)
+                self.assertRegex(body["answer"], "20,060")
+                self.assertNotRegex(body["answer"], r"(?<![\d,])5,?000|(?i:^yes)")
+                self.assertTrue(body["answered"] and body["sources"])
+
+    def test_must_facts_survive_a_long_chat(self):
+        self.chat_with(
+            ("Hi, I am Meera. I am a QA engineer with 7 years of experience.", agent.ASK_BACK),
+            ("I live in Pune and my goal is to become an AI architect. Where is your office?", OFFICE), *FILLERS)
+        for question, fact in (("What is my name?", "Meera"), ("Which city do I live in?", "Pune"),
+                               ("What is my goal?", "(?i)AI architect"), ("What is my job and experience?", r"QA.*\b7\b")):
+            with self.subTest(question):
+                self.assertRegex(self.ask(question)["answer"], fact)
+                self.assertIn("summary", self.steps)
+                self.say(*FILLERS)  # everything before this leaves the last 6 messages
+        summary = self.one("select summary from conversations where id = %s", self.chat)[0]
+        for fact in ("Meera", "QA", r"\b7\b", "Pune", "(?i)AI architect"):
+            self.assertRegex(summary.split("About the chat:")[0], fact)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ import chats
 import guard
 from answer import LANE_A, LaneA, with_contact
 from gemini import GeminiError
+from recall import answer_from_chat
 from search import all_sections
 from understand import ASK_BACK, Understood, route, understand
 
@@ -59,7 +60,11 @@ def load_memory(state):
 
 def understand_message(state):
     understood = understand(state["message"], state["earlier"], **state["ids"])
-    return {"understood": understood, "follow_up": understood.follow_up.value}
+    return {
+        "understood": understood,
+        "follow_up": understood.follow_up.value,
+        "needs_facts": understood.needs_facts.value,
+    }
 
 
 def choose_lane(state):
@@ -88,7 +93,11 @@ def ready_text(lane, understood):
 
 
 def next_lane(state):
-    return state["lane"] if state["lane"] in ("knowledge", "jobs") else "ready reply"
+    return state["lane"] if state["lane"] in ("knowledge", "jobs", "chat") else "ready reply"
+
+
+def answered_from_chat(state):
+    return "yes" if "text" in state else "no"
 
 
 def go_on(state):
@@ -103,6 +112,7 @@ def build():
     graph.add_node("route", choose_lane)
     graph.add_node("lane A", LANE_A)
     graph.add_node("lane B", lane_b)
+    graph.add_node("about this chat", answer_from_chat)
     graph.add_node("reply and record", reply_and_record)
 
     graph.add_edge(START, "guard")
@@ -110,8 +120,9 @@ def build():
     graph.add_conditional_edges("load memory", go_on, {"go on": "understand", "stop": END})
     graph.add_edge("understand", "route")
     graph.add_conditional_edges("route", next_lane, {
-        "knowledge": "lane A", "jobs": "lane B", "ready reply": "reply and record",
+        "knowledge": "lane A", "jobs": "lane B", "chat": "about this chat", "ready reply": "reply and record",
     })
+    graph.add_conditional_edges("about this chat", answered_from_chat, {"yes": "reply and record", "no": "lane A"})
     graph.add_edge("lane A", "reply and record")
     graph.add_edge("lane B", "reply and record")
     graph.add_edge("reply and record", END)
