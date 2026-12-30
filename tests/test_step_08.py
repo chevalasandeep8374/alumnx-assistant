@@ -1,0 +1,334 @@
+"""Step 8 checks: the agent and the backend.
+
+Most tests use the real database and a made-up Gemini, and undo everything. RealChat asks two real questions.
+"""
+
+import json
+import os
+import sys
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from unittest import mock
+from uuid import uuid4
+
+import httpx
+import psycopg
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))
+
+import agent  # noqa: E402
+import answer  # noqa: E402
+import chats  # noqa: E402
+import database  # noqa: E402
+import guard  # noqa: E402
+import memory  # noqa: E402
+import settings  # noqa: E402
+from main import app  # noqa: E402
+
+PRIVATE = "my secret salary is 77 lakh"
+GOOD = {"sections": [1], "program": "none", "found": True, "answer": "We teach AI."}
+NOT_THERE = {"sections": [], "program": "none", "found": False, "answer": ""}
+
+
+class OneConnection(unittest.TestCase):
+    """All database work goes through one connection, which is rolled back at the end."""
+
+    def setUp(self):
+        self.db = database.connect()
+        self.addCleanup(self.db.close)  # closing without a commit undoes everything
+
+        @contextmanager
+        def same_connection():
+            yield self.db
+
+        self.replace("database.connect", side_effect=same_connection)
+        guard.sent.clear()
+        self.browser = TestClient(app)
+
+    def replace(self, target, **options):
+        patch = mock.patch(target, **options)
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def one(self, query, *values):
+        return self.db.execute(query, values).fetchone()
+
+    def send(self, text, chat=None, browser=None):
+        return (browser or self.browser).post("/api/messages", json={"text": text, "chat_id": chat})
+
+
+class FakeGemini(OneConnection):
+    def setUp(self):
+        super().setUp()
+        self.calls = []  # what was asked, and the input that was sent
+        self.labels = {"intent": "knowledge", "topic": "fees", "sentiment": "neutral", "follow_up": 0.1}
+        self.drafts = [GOOD]  # the last one is used again and again
+        self.confidence = 0.95
+        self.gemini = self.replace("httpx.post", side_effect=self.reply)
+
+    def reply(self, url, json, **options):
+        usage = {"total_input_tokens": 100, "total_output_tokens": 10}
+        if "embedContent" in url:
+            self.calls.append(("search", None))
+            return httpx.Response(200, json={"embedding": {"values": [0.1] * 768}, "usageMetadata": {"promptTokenCount": 5}})
+        if "decisions" in url:
+            self.calls.append(("understand", json["input"]))
+            answers = {name: {"type": question["type"], question["type"]: self.labels[name], "confidence": self.confidence}
+                       for name, question in json["questions"].items()}
+            return httpx.Response(200, json={"answers": answers, "usage": usage})
+        instructions = json["system_instruction"]
+        name = {memory.SUMMARIZE: "summary", answer.COMPLETE: "complete question"}.get(instructions, "write")
+        self.calls.append((name, json["input"]))
+        text = {"summary": f"Summary {len(self.asked('summary'))}", "complete question": "What does it cost?"}.get(name)
+        text = text or globals()["json"].dumps(self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0])
+        step = {"type": "model_output", "content": [{"type": "text", "text": text}]}
+        return httpx.Response(200, json={"status": "completed", "steps": [step], "usage": usage})
+
+    def asked(self, name):
+        return [json.loads(text) for asked, text in self.calls if asked == name]
+
+
+class Messages(FakeGemini):
+    def test_must_an_answer_with_sources_and_the_cost_of_every_step(self):
+        reply = self.send("What do you teach?")
+        body = reply.json()
+        self.assertEqual((reply.status_code, body["answer"], body["answered"]), (200, "We teach AI.", True))
+        self.assertEqual(len(body["sources"]), 1)
+        self.assertEqual([step["step"] for step in body["steps"]], ["understand", "search", "write"])
+        for step in body["steps"]:
+            self.assertEqual(set(step), {"step", "model", "input_tokens", "output_tokens", "cost_usd", "ms"})
+            self.assertGreater(step["cost_usd"], 0)
+        for name in ("input_tokens", "output_tokens", "cost_usd"):
+            self.assertAlmostEqual(body["total"][name], sum(step[name] for step in body["steps"]), places=9)
+        saved = self.one("select role, text, topic, answered, sources from messages where id = %s", body["message_id"])
+        self.assertEqual(saved, ("assistant", "We teach AI.", "fees", True, body["sources"]))
+
+    def test_must_the_message_is_saved_before_the_first_ai_call_and_every_cost_row_points_to_it(self):
+        seen = []
+
+        def reply(url, json, **options):
+            seen.append(self.one("select count(*) from messages where text = 'What do you teach?'")[0])
+            return self.reply(url, json)
+
+        self.gemini.side_effect = reply
+        chat = self.send("What do you teach?").json()["chat_id"]
+        self.assertEqual(seen, [1, 1, 1])
+        rows = self.db.execute(
+            "select text, count(*) from model_calls join messages on messages.id = message_id"
+            " where model_calls.conversation_id = %s group by text", [chat]
+        ).fetchall()
+        self.assertEqual(rows, [("What do you teach?", 3)])
+
+    def test_must_answered_is_no_when_it_is_not_there_and_empty_when_we_could_not_check(self):
+        self.drafts = [NOT_THERE]
+        body = self.send("Is there a hostel?").json()
+        self.assertIs(body["answered"], False)
+        self.assertEqual([step["step"] for step in body["steps"]], ["understand", "search", "write", "retry"])
+        self.replace("answer.write", side_effect=[answer.Reply(**NOT_THERE), answer.gemini.Unavailable("busy")])
+        body = self.send("Is there a hostel?").json()
+        self.assertIsNone(body["answered"])
+        self.assertIn("cannot check this fully", body["answer"])
+        saved = self.one("select answered from messages where id = %s", body["message_id"])
+        self.assertEqual(saved, (None,))
+
+    def test_must_every_lane_has_its_reply(self):
+        for intent, sentiment, confidence, part in (
+            ("jobs", "neutral", 0.95, "Soon you can upload your resume"), ("greeting", "happy", 0.95, "Happy to help"),
+            ("human", "neutral", 0.95, "support@alumnx.com"), ("human", "not_happy", 0.95, "I am sorry about that"),
+            ("off_topic", "neutral", 0.95, "I can only help with"), ("knowledge", "neutral", 0.3, "should I look for jobs"),
+        ):
+            with self.subTest(intent=intent, confidence=confidence):
+                self.calls.clear()
+                self.labels.update(intent=intent, sentiment=sentiment)
+                self.confidence = confidence
+                body = self.send("hello").json()
+                self.assertIn(part, body["answer"])
+                self.assertEqual((body["answered"], body["sources"]), (None, []))
+                self.assertEqual([name for name, _ in self.calls], ["understand"])
+
+
+class Visitors(FakeGemini):
+    def test_must_the_cookie_is_httponly_and_secure_only_in_production(self):
+        for place, secure in (("local", False), ("production", True)):
+            with self.subTest(place), mock.patch.dict(os.environ, {"APP_ENV": place}):
+                cookie = self.send("Hi", browser=TestClient(app)).headers["set-cookie"].lower()
+                self.assertIn("httponly", cookie)
+                self.assertIn("samesite=lax", cookie)
+                self.assertEqual("secure" in cookie, secure)
+
+    def test_must_a_visitor_keeps_the_id_and_a_made_up_id_is_replaced(self):
+        self.send("Hi")
+        first = self.browser.cookies["visitor"]
+        self.send("Hi again")
+        self.assertEqual(self.browser.cookies["visitor"], first)
+        for made_up in (str(uuid4()), "' or 1=1 --", ""):
+            with self.subTest(made_up):
+                reply = self.send("Hi", browser=TestClient(app, cookies={"visitor": made_up}))
+                self.assertEqual(reply.status_code, 200)
+                self.assertNotIn(reply.cookies["visitor"], (made_up, first))
+
+    def test_must_nobody_opens_or_uses_the_chat_of_another_visitor(self):
+        mine = self.send(PRIVATE).json()["chat_id"]
+        other = TestClient(app)
+        self.send("Hi", browser=other)
+        self.calls.clear()
+        for name, stranger in (("no cookie", TestClient(app)), ("another visitor", other)):
+            with self.subTest(name):
+                for reply in (stranger.get(f"/api/chats/{mine}"), self.send("Hi", mine, stranger)):
+                    self.assertEqual((reply.status_code, reply.json()["error"]), (404, "This chat does not exist."))
+                self.assertNotIn(mine, [chat["id"] for chat in stranger.get("/api/chats").json()])
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.one("select count(*) from messages where conversation_id = %s", mine), (2,))
+        self.assertEqual(self.browser.get(f"/api/chats/{mine}").status_code, 200)
+
+    def test_must_chats_are_listed_newest_first_and_open_with_messages_and_cost(self):
+        ids = [self.send(text).json()["chat_id"] for text in ("first", "second", "third")]
+        for minutes, chat in enumerate(ids):  # all have the same time here, because this is one transaction
+            self.one("update conversations set last_message_at = now() - %s * interval '1 minute' where id = %s returning 1",
+                     10 - minutes, chat)
+        self.assertEqual([chat["title"] for chat in self.browser.get("/api/chats").json()], ["third", "second", "first"])
+        total = self.send("more", ids[0]).json()["total"]
+        self.assertEqual(self.browser.get("/api/chats").json()[0]["id"], ids[0])
+        chat = self.browser.get(f"/api/chats/{ids[0]}").json()
+        self.assertEqual([(m["role"], m["text"]) for m in chat["messages"]], [
+            ("user", "first"), ("assistant", "We teach AI."), ("user", "more"), ("assistant", "We teach AI.")])
+        self.assertAlmostEqual(chat["total"]["cost_usd"], 2 * total["cost_usd"], places=9)
+        self.assertEqual(TestClient(app).get("/api/chats").json(), [])
+
+    def test_the_title_is_the_start_of_the_first_message(self):
+        for message, title in (("  What is\n the fee? ", "What is the fee?"), ("word " * 40, "word " * 9 + "word…"),
+                               ("x" * 80, "x" * 50 + "…")):
+            with self.subTest(message=message[:20]):
+                self.assertEqual(chats.title_of(message), title)
+
+
+class Guard(FakeGemini):
+    def test_must_empty_and_very_long_messages_cost_nothing_and_leave_nothing(self):
+        before = self.one("select count(*) from visitors")
+        for text, part in (("", "write a message"), (" \n\t\x00 ", "write a message"), ("x" * 2001, "too long")):
+            with self.subTest(text=text[:5]):
+                reply = self.send(text)
+                self.assertEqual(reply.status_code, 400)
+                self.assertIn(part, reply.json()["error"])
+                self.assertNotIn("set-cookie", reply.headers)
+        self.assertEqual((self.calls, self.one("select count(*) from visitors")), ([], before))
+        self.assertEqual(self.send("x" * 2000).status_code, 200)
+        broken = '{"text": "Hi\\u0000 there \\ud83d"}'  # a character that the database refuses, and half an emoji
+        reply = self.browser.post("/api/messages", content=broken, headers={"content-type": "application/json"})
+        self.assertEqual(reply.status_code, 200)
+
+    def test_must_too_many_messages_are_refused_without_an_ai_call(self):
+        self.send("Hi")
+        me = self.browser.cookies["visitor"]
+        with mock.patch.dict(guard.sent, {("visitor", agent.UUID(me)): [guard.time.monotonic()] * 20}):
+            self.calls.clear()
+            self.assertEqual(self.send("Hi").status_code, 429)
+            self.assertEqual(self.calls, [])
+            self.assertEqual(self.send("Hi", browser=TestClient(app)).status_code, 200)
+
+    def test_must_limits_per_visitor_and_per_address_end_after_ten_minutes(self):
+        clock = self.replace("guard.time.monotonic", return_value=1000)
+        self.assertEqual([guard.over_limit("me", "home") for _ in range(20)], [None] * 20)
+        self.assertEqual(guard.over_limit("me", "home"), guard.TOO_MANY)
+        self.assertEqual(guard.over_limit("me", "another place"), guard.TOO_MANY)
+        self.assertEqual([guard.over_limit(None, "home") for _ in range(40)], [None] * 40)  # new visitors, same address
+        self.assertEqual(guard.over_limit(None, "home"), guard.TOO_MANY)
+        self.assertIsNone(guard.over_limit("you", "another place"))
+        clock.return_value = 1601
+        self.assertIsNone(guard.over_limit("me", "home"))
+        self.assertEqual(len(guard.sent), 2)  # the old ones are forgotten
+
+    def test_the_address_comes_from_the_proxy_only_in_production(self):
+        for place, address in (("local", "testclient"), ("production", "1.2.3.4")):
+            with self.subTest(place), mock.patch.dict(os.environ, {"APP_ENV": place}):
+                guard.sent.clear()
+                self.browser.post("/api/messages", json={"text": "Hi"}, headers={"x-forwarded-for": "1.2.3.4, 10.0.0.1"})
+                self.assertIn(("address", address), guard.sent)
+
+
+class Memory(FakeGemini):
+    def talk(self, count, chat=None):
+        for number in range(count):
+            chat = self.send(f"question {number}", chat).json()["chat_id"]
+        return chat
+
+    def test_must_a_short_chat_or_a_clear_message_never_pays_for_a_summary(self):
+        chat = self.talk(3)
+        self.labels["follow_up"] = 0.9
+        self.send("and that?", chat)
+        self.assertEqual([len(sent["earlier_messages"]) for sent in self.asked("complete question")], [6])
+        self.labels["follow_up"] = 0.1
+        self.talk(3, chat)
+        self.assertEqual(self.asked("summary"), [])
+
+    def test_must_a_follow_up_in_a_long_chat_gets_six_messages_and_a_summary_of_the_rest(self):
+        chat = self.talk(5)
+        self.labels["follow_up"] = 0.9
+        self.send("and that?", chat)
+        summary, complete = self.asked("summary"), self.asked("complete question")
+        self.assertEqual([m["text"] for m in summary[0]["messages"]], ["question 0", "We teach AI."] * 1 + ["question 1", "We teach AI."])
+        self.assertEqual(complete[0]["summary"], "Summary 1")
+        self.assertEqual([m["text"] for m in complete[0]["earlier_messages"]][::2], ["question 2", "question 3", "question 4"])
+        self.assertEqual(complete[0]["latest_message"], "and that?")
+        self.send("and this?", chat)  # two messages became old since then: only they are new for the summary
+        summary = self.asked("summary")
+        self.assertEqual((summary[1]["summary"], [m["text"] for m in summary[1]["messages"]][::2]), ("Summary 1", ["question 2"]))
+        self.assertEqual(self.one("select summary from conversations where id = %s", chat), ("Summary 2",))
+
+
+class Failures(FakeGemini):
+    def test_must_a_gemini_failure_is_friendly_and_the_log_has_the_reason_without_private_text(self):
+        self.gemini.side_effect = lambda *a, **k: httpx.Response(400, json={"error": {"message": PRIVATE}})
+        with self.assertLogs("uvicorn.error", "ERROR") as logs:
+            reply = self.send(PRIVATE)
+        self.assertEqual(reply.status_code, 503)
+        self.assertIn("Please try again", reply.json()["error"])
+        self.assertIn("HTTP 400", logs.output[0])
+        self.assertNotIn("salary", " ".join(logs.output) + reply.text)
+        message = self.one("select id, text from messages where conversation_id = %s", reply.json()["chat_id"])
+        self.assertEqual(message[1], PRIVATE)
+        self.assertEqual(self.one("select count(*) from model_calls where message_id = %s", message[0]), (1,))
+        self.assertIn(str(message[0]), logs.output[0])
+        self.gemini.side_effect = self.reply  # the next try goes on in the same chat
+        self.assertEqual(self.send("again", reply.json()["chat_id"]).status_code, 200)
+
+    def test_must_any_other_error_is_friendly_too_and_never_quoted(self):
+        with mock.patch("chats.save_answer", side_effect=psycopg.DataError(f"Failing row contains {PRIVATE}")):
+            with self.assertLogs("uvicorn.error", "ERROR") as logs:
+                reply = self.send("Hi")
+        self.assertEqual((reply.status_code, logs.output[0].count("DataError in agent.py")), (503, 1))
+        with mock.patch("chats.list_chats", side_effect=psycopg.OperationalError(PRIVATE)):
+            with self.assertLogs("uvicorn.error", "ERROR") as more:
+                other = self.browser.get("/api/chats")
+        self.assertEqual((other.status_code, other.json()), (503, {"error": agent.TRY_AGAIN[1]}))
+        self.assertNotIn("salary", " ".join(logs.output + more.output) + reply.text + other.text)
+
+    def test_must_health_needs_no_database_and_no_ai(self):
+        self.replace("database.connect", side_effect=psycopg.OperationalError("down"))
+        self.assertEqual(self.browser.get("/api/health").json(), {"status": "ok"})
+        self.assertEqual(self.calls, [])
+
+
+class Graph(unittest.TestCase):
+    def test_must_the_boxes_follow_the_route(self):
+        self.assertEqual(set(agent.AGENT.get_graph().nodes) - {"__start__", "__end__"}, {
+            "guard", "load memory", "understand", "route", "lane A", "lane B", "reply and record"})
+        self.assertEqual(set(answer.LANE_A.get_graph().nodes) - {"__start__", "__end__"}, {
+            "complete question", "search", "write", "check"})
+
+
+class RealChat(OneConnection):
+    def test_must_a_follow_up_uses_the_chat(self):
+        chat = self.send("How long is the accelerator?").json()
+        self.assertRegex(chat["answer"], "6.week")
+        body = self.send("And with placement support, how much?", chat["chat_id"]).json()
+        self.assertIn("25,000", body["answer"])
+        self.assertIn("complete question", [step["step"] for step in body["steps"]])
+        self.assertLess(body["total"]["cost_usd"], 0.05)
+
+
+if __name__ == "__main__":
+    unittest.main()

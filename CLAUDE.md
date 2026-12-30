@@ -69,6 +69,14 @@ Say "I cannot check this fully right now", give the Alumnx contact, and save `an
 
 **AI reads and writes. Plain code routes, checks, scores and copies links.**
 
+In the code, `backend/agent.py` has one box for each part of this route, and the boxes of lane A are in `backend/answer.py`. `backend\.venv\Scripts\python backend\agent.py` prints the drawing.
+
+Memory is the last 6 messages word by word, plus a short summary of the older ones. Only a message that needs the earlier chat updates the summary.
+
+`answered` is true or false only for questions about Alumnx. It is null for other messages and when we could not check.
+
+Start the backend from the project root: `backend\.venv\Scripts\python -m uvicorn main:app --app-dir backend`. Try it at http://127.0.0.1:8000/docs.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.

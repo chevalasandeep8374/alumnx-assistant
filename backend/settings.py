@@ -59,6 +59,19 @@ DAILY_LIMIT_WAIT_SECONDS = 3600
 # in understand.py, because that moves the scores.
 CONFIDENCE_LIMIT = 0.7
 
+# The guard. 2000 characters are about 350 words. An answer takes some seconds, so nobody needs 20 of them in
+# 10 minutes. An address gets more, because an office or a college can share one.
+MAX_MESSAGE_LENGTH = 2000
+LIMIT_WINDOW_SECONDS = 600
+MESSAGES_PER_VISITOR = 20
+MESSAGES_PER_ADDRESS = 60
+
+# Memory: the last messages word by word. A summary covers the older ones.
+RECENT_MESSAGES = 6
+TITLE_LENGTH = 50
+
+COOKIE_SECONDS = 365 * 24 * 3600
+
 KNOWLEDGE_BASE_URL = (
     "https://docs.google.com/document/d/12lz4L7rbOod86ouZ_ir5pd_uwySbnuw6uUKwNaZcd84/export?format=md"
 )

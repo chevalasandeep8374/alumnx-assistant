@@ -23,7 +23,7 @@ create table if not exists messages (
     role text not null check (role in ('user', 'assistant')),
     text text not null,
     topic text,
-    answered boolean, -- null: we could not check, so it does not count as an unanswered question
+    answered boolean, -- null: no question about Alumnx, or we could not check. Only false is an unanswered question
     sources jsonb not null default '[]' check (jsonb_typeof(sources) = 'array'),
     created_at timestamptz not null default now()
 );
@@ -127,3 +127,6 @@ alter table job_matches enable row level security;
 alter table model_calls enable row level security;
 alter table feedback enable row level security;
 alter table daily_limits enable row level security;
+
+-- The id of the last message that the summary covers.
+alter table conversations add column if not exists summarized_until bigint not null default 0;

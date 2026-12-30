@@ -1,0 +1,147 @@
+"""The agent: one box for each part of the route in CLAUDE.md. The boxes of lane A are in answer.py.
+
+Draw it from the project root: backend\\.venv\\Scripts\\python backend\\agent.py
+Paste the output into https://mermaid.live to see the picture.
+"""
+
+import logging
+import traceback
+from pathlib import Path
+from uuid import UUID
+
+from langgraph.graph import END, START, StateGraph
+
+import chats
+import guard
+from answer import LANE_A, LaneA, with_contact
+from gemini import GeminiError
+from search import all_sections
+from understand import ASK_BACK, Understood, route, understand
+
+log = logging.getLogger("uvicorn.error")
+
+NO_SUCH_CHAT = (404, "This chat does not exist.")
+TRY_AGAIN = (503, "Sorry, something went wrong on our side. Please try again in a moment.")
+
+GREETING = "Happy to help! You can ask me about our programs, fees, dates, placement support or a career in AI."
+OFF_TOPIC = "I can only help with Alumnx AI Labs, careers in AI and jobs. What would you like to know about those?"
+HUMAN = "I am an AI assistant, so I cannot solve this myself."
+SORRY = "I am sorry about that."
+JOBS_SOON = (
+    "I cannot search for jobs yet. Soon you can upload your resume here, and I will recommend jobs that fit you. "
+    "Until then, you can ask me about our programs or a career in AI."
+)
+
+
+class State(LaneA, total=False):
+    """What travels from box to box. Lane A adds its own fields."""
+
+    visitor: UUID | None
+    chat: UUID | None  # None: a new chat
+    address: str
+    error: tuple  # the status and the text for the visitor, when we stop early
+    understood: Understood
+    lane: str
+    answer_id: int
+    steps: list  # what every step cost
+
+
+def guard_message(state):
+    message = guard.clean(state["message"])
+    error = guard.problem_with(message) or guard.over_limit(state["visitor"], state["address"])
+    return {"message": message, "error": error} if error else {"message": message}
+
+
+def load_memory(state):
+    """The message is saved here, before the first AI call, so that every cost row can point to it."""
+    return chats.open_chat(state["visitor"], state["chat"], state["message"]) or {"error": NO_SUCH_CHAT}
+
+
+def understand_message(state):
+    understood = understand(state["message"], state["earlier"], **state["ids"])
+    return {"understood": understood, "follow_up": understood.follow_up.value}
+
+
+def choose_lane(state):
+    return {"lane": route(state["understood"])}
+
+
+def lane_b(state):
+    return {"text": JOBS_SOON}
+
+
+def reply_and_record(state):
+    text = state.get("text") or ready_text(state["lane"], state["understood"])
+    topic = state["understood"].topic.value
+    answer_id, steps = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []))
+    return {"text": text, "answer_id": answer_id, "steps": steps}
+
+
+def ready_text(lane, understood):
+    """The replies for messages that need no lane."""
+    if lane == "ask":
+        return ASK_BACK
+    if understood.intent.value == "human":
+        text = with_contact(HUMAN, all_sections())
+        return f"{SORRY} {text}" if understood.sentiment.value == "not_happy" else text
+    return GREETING if understood.intent.value == "greeting" else OFF_TOPIC
+
+
+def next_lane(state):
+    return state["lane"] if state["lane"] in ("knowledge", "jobs") else "ready reply"
+
+
+def go_on(state):
+    return "stop" if "error" in state else "go on"
+
+
+def build():
+    graph = StateGraph(State)
+    graph.add_node("guard", guard_message)
+    graph.add_node("load memory", load_memory)
+    graph.add_node("understand", understand_message)
+    graph.add_node("route", choose_lane)
+    graph.add_node("lane A", LANE_A)
+    graph.add_node("lane B", lane_b)
+    graph.add_node("reply and record", reply_and_record)
+
+    graph.add_edge(START, "guard")
+    graph.add_conditional_edges("guard", go_on, {"go on": "load memory", "stop": END})
+    graph.add_conditional_edges("load memory", go_on, {"go on": "understand", "stop": END})
+    graph.add_edge("understand", "route")
+    graph.add_conditional_edges("route", next_lane, {
+        "knowledge": "lane A", "jobs": "lane B", "ready reply": "reply and record",
+    })
+    graph.add_edge("lane A", "reply and record")
+    graph.add_edge("lane B", "reply and record")
+    graph.add_edge("reply and record", END)
+    return graph.compile()
+
+
+AGENT = build()
+
+
+def run(message, visitor, chat, address):
+    """Send one message through the agent. Return the last state, with "error" when there is no answer."""
+    state = {"message": message, "visitor": visitor, "chat": chat, "address": address}
+    try:
+        for state in AGENT.stream(state, stream_mode="values"):
+            pass  # keep the last state, so that we know how far a failed message came
+    except Exception as error:
+        log.error("No answer for message %s: %s", state.get("ids", {}).get("message_id"), reason(error))
+        return {**state, "error": TRY_AGAIN}
+    return state
+
+
+def reason(error):
+    """Describe an error for the log. Only our own errors are quoted, because others can hold private text."""
+    if isinstance(error, GeminiError):
+        return str(error)
+    ours = [frame for frame in traceback.extract_tb(error.__traceback__)
+            if Path(frame.filename).parent == Path(__file__).parent]
+    place = f"{Path(ours[-1].filename).name}, line {ours[-1].lineno}" if ours else "a library"
+    return f"{type(error).__name__} in {place}"
+
+
+if __name__ == "__main__":
+    print(AGENT.get_graph(xray=True).draw_mermaid())
