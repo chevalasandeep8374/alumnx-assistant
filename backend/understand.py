@@ -30,11 +30,13 @@ QUESTIONS = {
         "instructions": CONTEXT + "What does the visitor want?",
         "criteria": {
             "knowledge": (
-                "Information or advice about Alumnx AI Labs or about learning and working in AI: programs, fees, "
-                "dates, curriculum, eligibility, placement support, the founder Vijender Pochampally, alumni and the "
-                "jobs they got, the FDE Talent Hunt, contact details or career advice. Also when Alumnx may not have "
-                "published the answer, such as a discount or a hostel. Also when the visitor asks for help to get "
-                "placed or hired, because that is a question about placement support."
+                "Information or advice about Alumnx AI Labs or about learning and working in AI: programs, fees, the "
+                "rules for paying, cancelling and refunds, dates, curriculum, eligibility, placement support, the "
+                "founder Vijender Pochampally, alumni and the jobs they got, the FDE Talent Hunt, contact details or "
+                "career advice. Also when Alumnx may not have published the answer, such as a discount or a hostel. "
+                "Also when the visitor asks for help to get placed or hired, because that is a question about "
+                "placement support. Also when the visitor says which information an answer left out, because they "
+                "still want it."
             ),
             "jobs": (
                 "Job openings: the visitor asks to find, list or recommend jobs, asks which jobs fit their resume or "
@@ -43,7 +45,9 @@ QUESTIONS = {
             "greeting": "Only politeness, such as hello, thanks, okay or goodbye, without a question or a request.",
             "human": (
                 "Contact with a real person: the visitor asks to talk to someone or to get a call, or has a problem "
-                "that only the team can solve, such as a payment, a refund or a complaint about the service."
+                "of their own that only the team can solve, such as a payment that failed or a refund that did not "
+                "arrive. Also when the visitor only complains or insults, about the service or about this assistant "
+                "and its answers, and asks for nothing else."
             ),
             "off_topic": (
                 "Something that has nothing to do with Alumnx, AI careers or jobs, such as sports, weather, general "
@@ -78,7 +82,8 @@ QUESTIONS = {
             ),
             "jobs": "Job openings, searching for a job, or matching a resume with jobs.",
             "other": (
-                "Everything else: greetings, the company itself, its office or contact details, or an unrelated subject."
+                "Everything else: greetings, the company itself, its office or contact details, or an unrelated "
+                "subject."
             ),
         },
     },

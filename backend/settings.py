@@ -31,9 +31,9 @@ GEMINI_TIME_LIMIT_SECONDS = 60
 GEMINI_WAITS_SECONDS = (2, 4, 8, 16, 32)
 
 # Below this confidence in the intent we ask the visitor one short question instead of guessing. In a try with
-# 20 messages, every clear one scored 0.88 or more, also in Hinglish and with spelling mistakes, while the unclear
-# "help" and "python" scored 0.43 and 0.49. 0.7 is about the middle of that gap. It needs room on both sides,
-# because rewording a question moved scores by up to 0.1.
+# 20 messages, every clear one scored 0.92 or more, also in Hinglish and with spelling mistakes, while the unclear
+# "help" and "python" scored 0.38 and 0.49. 0.7 is the middle of that gap. Measure again after rewording a question
+# in understand.py, because that moves the scores.
 CONFIDENCE_LIMIT = 0.7
 
 KNOWLEDGE_BASE_URL = (

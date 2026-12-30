@@ -1,6 +1,6 @@
 """Step 6 checks: understand a message and choose the lane.
 
-Most tests use a made-up reply. One test labels real messages (16 small Gemini calls, about 0.002 USD).
+Most tests use a made-up reply. One test labels real messages (21 small Gemini calls, about 0.003 USD).
 """
 
 import json
@@ -124,6 +124,12 @@ REAL = [
     ("only remote ones please", JOBS, "jobs", "jobs", "neutral", True),
     ("What does Vijender do?", JOBS, "knowledge", "founder", "neutral", False),
     ("help", [], "ask", None, "neutral", False),
+    # A pure complaint goes to the team. A question about refund rules, or a correction, still wants an answer.
+    ("Your answers are rubbish, you keep telling me wrong dates!", PLANS, "fixed", None, "not_happy", None),
+    ("You are useless", [], "fixed", None, "not_happy", None),
+    ("I want my money back, nobody is answering", [], "fixed", "fees", "not_happy", False),
+    ("Is there a refund if I drop out midway?", [], "knowledge", "fees", "neutral", False),
+    ("That is wrong, you did not even tell me the second price", PLANS, "knowledge", "fees", "not_happy", None),
 ]
 
 
