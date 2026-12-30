@@ -23,7 +23,7 @@ create table if not exists messages (
     role text not null check (role in ('user', 'assistant')),
     text text not null,
     topic text,
-    answered boolean,
+    answered boolean, -- null: we could not check, so it does not count as an unanswered question
     sources jsonb not null default '[]' check (jsonb_typeof(sources) = 'array'),
     created_at timestamptz not null default now()
 );
@@ -97,6 +97,12 @@ create table if not exists model_calls (
 create index if not exists model_calls_by_conversation on model_calls (conversation_id);
 create index if not exists model_calls_by_message on model_calls (message_id);
 
+-- Gemini models that refuse calls until their daily limit resets.
+create table if not exists daily_limits (
+    model text primary key,
+    resets_at timestamptz not null
+);
+
 -- One human row and one ai row per answer. Only the ai is unsure, so only the ai has a confidence.
 create table if not exists feedback (
     id bigint generated always as identity primary key,
@@ -120,3 +126,4 @@ alter table job_needs enable row level security;
 alter table job_matches enable row level security;
 alter table model_calls enable row level security;
 alter table feedback enable row level security;
+alter table daily_limits enable row level security;

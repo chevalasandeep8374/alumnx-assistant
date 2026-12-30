@@ -7,6 +7,7 @@ Every Gemini problem ends as one GeminiError.
 
 import os
 import random
+import re
 import time
 from typing import NamedTuple
 
@@ -14,12 +15,14 @@ import httpx
 
 import database
 from settings import (
+    CHARGE_FOR_REMEMBERING,
+    DAILY_LIMIT_WAIT_SECONDS,
     DECISION_MODEL,
     EMBEDDING_MODEL,
     GEMINI_TIME_LIMIT_SECONDS,
     GEMINI_WAITS_SECONDS,
     PRICES,
-    STRONG_MODEL,
+    STRONG_MODELS,
     STRONG_THINKING,
     VECTOR_SIZE,
     WRITING_MODEL,
@@ -27,6 +30,8 @@ from settings import (
 
 API = "https://generativelanguage.googleapis.com/v1beta"
 BUSY = {408, 429, 500, 502, 503, 504}
+DAILY_LIMIT_SIGNS = ("quota_exceeded", "PerDay", "per day")
+RESET = re.compile(r"retry in (?:(\d+)h)?(?:(\d+)m)?(\d+)(?:\.\d+)?s")  # "Please retry in 22h56m9s"
 
 
 class GeminiError(Exception):
@@ -35,6 +40,14 @@ class GeminiError(Exception):
     def __init__(self, message, status=None):
         super().__init__(message)
         self.status = status
+
+
+class DailyLimitReached(GeminiError):
+    """The free calls of today are used up. Waiting a minute does not help, but another model can."""
+
+    def __init__(self, message, wait_seconds=0):
+        super().__init__(message, 429)
+        self.wait_seconds = wait_seconds
 
 
 class Label(NamedTuple):
@@ -46,10 +59,9 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
     """Return text, or an object of the given pydantic class.
 
     Instructions and text travel separately, because the text is data and must not give orders.
+    A strong call uses the first strong model that still has calls left today.
     """
-    model = STRONG_MODEL if strong else WRITING_MODEL
     body = {
-        "model": model,
         "store": False,  # Google otherwise keeps the text for up to 55 days
         "system_instruction": instructions,
         "input": text,
@@ -60,10 +72,6 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
             "mime_type": "application/json",
             "schema": schema.model_json_schema(),
         }
-    if strong:
-        # From 12 January 2027 this model charges extra to remember input. We rarely repeat it, so we say no.
-        body["cache_control"] = {"mode": "off"}
-        body["generation_config"] = {"thinking_level": STRONG_THINKING}
 
     def read(reply):
         if reply["status"] != "completed":
@@ -74,7 +82,22 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
             raise GeminiError("Gemini sent an empty answer")
         return schema.model_validate_json(answer) if schema else answer
 
-    return _call(step, model, "interactions", body, read, conversation_id, message_id)
+    if not strong:
+        body["model"] = WRITING_MODEL
+        return _call(step, WRITING_MODEL, "interactions", body, read, conversation_id, message_id)
+    body["generation_config"] = {"thinking_level": STRONG_THINKING}
+    used_up = database.models_at_daily_limit()
+    for model in STRONG_MODELS:
+        if model in used_up:
+            continue
+        remember = {"cache_control": {"mode": "off"}} if model in CHARGE_FOR_REMEMBERING else {}
+        try:
+            return _call(
+                step, model, "interactions", {"model": model, **body, **remember}, read, conversation_id, message_id
+            )
+        except DailyLimitReached as limit:
+            database.save_daily_limit(model, limit.wait_seconds)
+    raise DailyLimitReached("Every strong model has reached its daily limit")
 
 
 def decide(step, text, questions, conversation_id=None, message_id=None):
@@ -170,15 +193,24 @@ def _send(path, body):
             raise GeminiError("Gemini could not be reached") from None
         if reply.status_code == 200:
             return dict(reply.json())
-        if wait is None or not _is_busy(reply):
+        if _is_daily_limit(reply):
+            raise DailyLimitReached("Gemini's daily limit is reached", _seconds_until_reset(reply))
+        if wait is None or reply.status_code not in BUSY:
             raise GeminiError(f"Gemini refused with HTTP {reply.status_code}", reply.status_code)
         time.sleep(wait + random.random())  # the random part stops many visitors from returning at once
 
 
-def _is_busy(reply):
-    """A daily limit also sends 429, but waiting a minute does not help there."""
-    daily_limit = any(sign in reply.text for sign in ("quota_exceeded", "PerDay", "per day"))
-    return reply.status_code in BUSY and not daily_limit
+def _is_daily_limit(reply):
+    """A limit per minute also sends 429, but there waiting helps."""
+    return reply.status_code == 429 and any(sign in reply.text for sign in DAILY_LIMIT_SIGNS)
+
+
+def _seconds_until_reset(reply):
+    found = RESET.search(reply.text)
+    if not found:
+        return DAILY_LIMIT_WAIT_SECONDS
+    hours, minutes, seconds = (int(part or 0) for part in found.groups())
+    return hours * 3600 + minutes * 60 + seconds + 1
 
 
 def _tokens(reply):

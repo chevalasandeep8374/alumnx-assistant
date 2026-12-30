@@ -68,6 +68,8 @@ class FakeGemini(unittest.TestCase):
         self.post = self.replace("httpx.post")
         self.sleep = self.replace("time.sleep")
         self.replace("database.save_model_call", side_effect=self.rows.append)
+        self.used_up = self.replace("database.models_at_daily_limit", return_value=set())
+        self.save_limit = self.replace("database.save_daily_limit")
 
     def replace(self, target, **options):
         patch = mock.patch(target, **options)
@@ -90,7 +92,11 @@ class Cost(FakeGemini):
             (settings.DECISION_MODEL, (1_000_000, 0, 0), "0.10"),
             (settings.EMBEDDING_MODEL, (1_000_000, 0, 0), "0.20"),
             (settings.WRITING_MODEL, (1_000_000, 0, 1_000_000), "2.80"),
-            (settings.STRONG_MODEL, (1_000_000, 0, 1_000_000), "9.00"),
+            *((model, (1_000_000, 0, 1_000_000), "9.00") for model in settings.STRONG_MODELS),
+            ("gemini-helium", (1_000_000, 1_000_000, 0), "0.075"),
+            ("gemini-4-hydrogen", (1_000_000, 1_000_000, 0), "0.075"),
+            ("gemini-3.8-flash", (1_000_000, 1_000_000, 0), "0.15"),
+            ("gemini-3.6-flash", (1_000_000, 1_000_000, 0), "0.15"),
         ):
             with self.subTest(model=model):
                 self.assertEqual(gemini.cost_usd(model, *tokens), Decimal(expected))
@@ -107,7 +113,9 @@ class Cost(FakeGemini):
 
     def test_prices_have_the_date_they_were_checked(self):
         self.assertRegex(settings.PRICES_CHECKED, r"^20\d\d-\d\d-\d\d$")
-        self.assertEqual(len(settings.PRICES), 4)
+        used = {settings.DECISION_MODEL, settings.EMBEDDING_MODEL, settings.WRITING_MODEL, *settings.STRONG_MODELS}
+        self.assertEqual(set(settings.PRICES), used)
+        self.assertEqual(len(used), 7)
 
 
 class GoodReplies(FakeGemini):
@@ -245,7 +253,103 @@ class BusyAndBroken(FakeGemini):
         self.assertEqual(self.post.call_args.kwargs["timeout"], settings.GEMINI_TIME_LIMIT_SECONDS)
 
 
+class StrongModels(FakeGemini):
+    """The retry goes to the next model only when a model has reached its daily limit."""
+
+    MODELS = settings.STRONG_MODELS
+
+    def limit(self, reset=" Please retry in 22h56m9s or upgrade your tier."):
+        message = f"Rate limit exceeded (limit: 20 requests per day on Free Tier).{reset}"
+        return http(429, {"error": {"code": "too_many_requests", "message": message}})
+
+    def called(self):
+        return [call.kwargs["json"]["model"] for call in self.post.call_args_list]
+
+    def test_must_a_daily_limit_moves_to_the_next_model_at_once(self):
+        self.answer(self.limit(), self.limit(), http(body=written("Hi")))
+        self.assertEqual(self.ask(strong=True), "Hi")
+        self.assertEqual(self.called(), list(self.MODELS[:3]))
+        self.sleep.assert_not_called()
+        self.assertEqual([row["model"] for row in self.rows], list(self.MODELS[:3]))
+        self.assertEqual([row["cost_usd"] for row in self.rows], [0, 0, Decimal("0.00225")])
+
+    def test_must_the_limit_is_remembered_until_it_resets(self):
+        for reset, seconds in (
+            (" Please retry in 22h56m9s or upgrade", 22 * 3600 + 56 * 60 + 10), (" Please retry in 5m3.2s.", 304),
+            (" Please retry in 0.4s.", 1), ("", settings.DAILY_LIMIT_WAIT_SECONDS),
+        ):
+            with self.subTest(reset=reset):
+                self.answer(self.limit(reset), http(body=written("Hi")))
+                self.ask(strong=True)
+                self.assertEqual(self.save_limit.call_args.args, (self.MODELS[0], seconds))
+
+    def test_must_a_remembered_model_is_not_called(self):
+        self.used_up.return_value = set(self.MODELS[:2])
+        self.answer(http(body=written("Hi")))
+        self.ask(strong=True)
+        self.assertEqual(self.called(), [self.MODELS[2]])
+
+    def test_must_all_used_up_is_its_own_error(self):
+        self.answer(*[self.limit()] * len(self.MODELS))
+        with self.assertRaises(gemini.DailyLimitReached):
+            self.ask(strong=True)
+        self.assertEqual(self.called(), list(self.MODELS))
+        self.post.reset_mock()
+        self.used_up.return_value = set(self.MODELS)
+        with self.assertRaises(gemini.DailyLimitReached):
+            self.ask(strong=True)
+        self.post.assert_not_called()
+
+    def test_must_other_problems_do_not_change_the_model(self):
+        busy = http(429, {"error": {"message": "limit: 5 requests per minute. Please retry in 31s."}})
+        self.answer(busy, http(503, {}), http(body=written("Hi")))
+        self.ask(strong=True)
+        self.assertEqual(self.called(), [self.MODELS[0]] * 3)
+        self.answer(http(400, {}))
+        with self.assertRaises(gemini.GeminiError) as caught:
+            self.ask(strong=True)
+        self.assertNotIsInstance(caught.exception, gemini.DailyLimitReached)
+        self.save_limit.assert_not_called()
+
+    def test_must_every_strong_model_gets_the_same_request(self):
+        requests = []
+        for number, model in enumerate(self.MODELS):
+            self.used_up.return_value = set(self.MODELS[:number])
+            self.answer(http(body=written('{"city": "Pune", "days": 12}')))
+            self.ask(strong=True, schema=Course)
+            self.assertEqual(self.sent()["model"], model)
+            self.assertEqual("cache_control" in self.sent(), model in settings.CHARGE_FOR_REMEMBERING)
+            requests.append({k: v for k, v in self.sent().items() if k not in ("model", "cache_control")})
+        self.assertEqual(requests, [requests[0]] * len(self.MODELS))
+        self.assertIs(requests[0]["store"], False)
+        self.assertEqual(requests[0]["generation_config"], {"thinking_level": "low"})
+
+    def test_the_daily_limit_of_the_writing_model_uses_no_strong_model(self):
+        self.answer(self.limit())
+        with self.assertRaises(gemini.DailyLimitReached):
+            self.ask()
+        self.assertEqual(self.called(), [settings.WRITING_MODEL])
+
+
 class Saving(unittest.TestCase):
+    def test_must_a_daily_limit_ends_at_its_reset(self):
+        """Uses the real database with made-up model names, and undoes everything."""
+        connection = database.connect()
+        self.addCleanup(connection.close)
+
+        @contextmanager
+        def same_connection():
+            yield connection
+
+        with mock.patch("database.connect", same_connection):
+            for wait in (0, 3600):  # the second save replaces the first
+                database.save_daily_limit("test model", wait)
+                self.assertEqual("test model" in database.models_at_daily_limit(), wait > 0)
+            left = connection.execute(
+                "select extract(epoch from resets_at - now()) from daily_limits where model = 'test model'"
+            ).fetchall()
+            self.assertEqual([round(row[0]) for row in left], [3600])
+
     def test_must_row_is_saved_with_its_links(self):
         """Uses the real database with a made-up reply, and undoes everything."""
         connection = database.connect()

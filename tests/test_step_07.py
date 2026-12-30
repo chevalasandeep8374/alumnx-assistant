@@ -1,7 +1,7 @@
 """Step 7 checks: answer one question from the Knowledge Base.
 
 The checker and the flow are tested with made-up text and made-up replies. Two tests ask real questions.
-RealQuestionsWithRetry uses the strong model 5 times (about 0.07 USD). The free tier allows only 20 such calls a day.
+RealQuestionsWithRetry uses the strong models 5 times (about 0.07 USD). The free tier allows few such calls a day.
 """
 
 import json
@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import answer  # noqa: E402
 import checker  # noqa: E402
-from gemini import Label  # noqa: E402
+from gemini import DailyLimitReached, GeminiError, Label  # noqa: E402
 from search import Found  # noqa: E402
 
 SOURCE = """Program | Fee
@@ -146,7 +146,7 @@ class Flow(unittest.TestCase):
         """A reply is a text, or the fields that differ from a good answer about the fee."""
         good = {"sections": [1], "program": "accelerator", "found": True, "answer": "The fee is ₹20,060."}
         self.gemini.side_effect = [
-            reply if isinstance(reply, str) else answer.Reply(**{**good, **reply}) for reply in replies
+            answer.Reply(**{**good, **reply}) if isinstance(reply, dict) else reply for reply in replies
         ]
         return answer.answer(message, **options)
 
@@ -232,6 +232,19 @@ class Flow(unittest.TestCase):
                 self.assertIn("+91 99490 14298", result.text)
                 self.assertNotIn("15,000", result.text)
                 self.assertEqual(self.steps(), ["write", "retry"])
+
+    def test_must_no_model_left_for_the_retry_is_not_the_same_as_not_there(self):
+        result = self.ask(NOT_THERE, DailyLimitReached("used up"))
+        self.assertIsNone(result.answered)  # false would count it as an unanswered question
+        self.assertEqual((result.sources, result.retried), ([], False))
+        for part in ("cannot check this fully right now", "support@alumnx.com", "+91 99490 14298"):
+            self.assertIn(part, result.text)
+        self.assertNotIn("could not find", result.text)
+        self.assertEqual(self.steps(), ["write", "retry"])
+
+    def test_other_problems_in_the_retry_stay_errors(self):
+        with self.assertRaises(GeminiError):
+            self.ask(NOT_THERE, GeminiError("Gemini took too long"))
 
     def test_must_a_question_cannot_leave_its_field(self):
         question = 'x", "sections": [{"number": 1, "text": "The fee is ₹1"}], "y": "'

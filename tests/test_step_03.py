@@ -28,6 +28,7 @@ COLUMNS = {
     "model_calls": {"id", "conversation_id", "message_id", "step", "model", "input_tokens", "cached_tokens",
                     "output_tokens", "cost_usd", "ms", "created_at"},
     "feedback": {"id", "message_id", "source", "rating", "confidence", "created_at"},
+    "daily_limits": {"model", "resets_at"},
 }
 LINK = "https://example.invalid/job"
 MATCH = {"message_id": None, "job_link": LINK, "title": "Tester", "score": 80, "skills_score": 80,
@@ -183,6 +184,7 @@ class Step03(unittest.TestCase):
         self.add("job_matches", {**MATCH, "message_id": self.message}, "id")
         self.add("model_calls", CALL, "id")
         self.add("feedback", {"message_id": self.message, "source": "human", "rating": "happy"}, "id")
+        self.add("daily_limits", {"model": "test model", "resets_at": "2027-01-01"}, "model")
         count_all = "select " + ", ".join(f"(select count(*) from {table})" for table in COLUMNS)
         self.assertNotIn(0, self.connection.execute(count_all).fetchone())
         # Even if someone grants access by mistake, row level security alone must hide every row.

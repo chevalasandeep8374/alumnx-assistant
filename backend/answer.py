@@ -71,10 +71,9 @@ WHICH_PROGRAM = {"program": {
         ),
     },
 }}
-REFUSAL = (
-    "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. "
-    "Please write to {email} or message us on WhatsApp at {phone}, and our team will help you."
-)
+NOT_THERE = "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess."
+NOT_CHECKED = "Sorry, I cannot check this fully right now."
+CONTACT = "Please write to {email} or message us on WhatsApp at {phone}, and our team will help you."
 
 
 class Reply(BaseModel):
@@ -93,7 +92,7 @@ class Reply(BaseModel):
 
 class Answer(NamedTuple):
     text: str
-    answered: bool
+    answered: bool | None  # None: we could not look everywhere, so it is no unanswered question
     sources: list  # the headings of the sections it used
     retried: bool
     question: str  # the complete question, when the message needed the earlier chat
@@ -116,10 +115,13 @@ def answer(message, earlier=(), follow_up=False, **ids):
     retried = problem is not None
     if retried:
         sections = all_sections()
-        reply = write("retry", RETRY, {"question": question, "first_try": problem}, sections, ids)
+        try:
+            reply = write("retry", RETRY, {"question": question, "first_try": problem}, sections, ids)
+        except gemini.DailyLimitReached:
+            return Answer(with_contact(NOT_CHECKED, sections), None, [], False, question)
         problem = problem_of(reply, sections, question)
     if problem:
-        return Answer(refusal(sections), False, [], retried, question)
+        return Answer(with_contact(NOT_THERE, sections), False, [], retried, question)
     return Answer(reply.answer.strip(), True, [section.heading for section in used(reply, sections)], retried, question)
 
 
@@ -156,11 +158,11 @@ def which_program(question, ids):
     return gemini.decide("which program", question, WHICH_PROGRAM, **ids)["program"].value
 
 
-def refusal(sections):
+def with_contact(message, sections):
     """Written by code. The email and the phone number come from the Knowledge Base."""
     facts = checker.facts("\n".join(section.text for section in sections))
     contact = {kind: next(fact.written for fact in facts if fact.kind == kind) for kind in ("email", "phone")}
-    return REFUSAL.format(**contact)
+    return f"{message} {CONTACT.format(**contact)}"
 
 
 def try_out(visitor):
@@ -179,7 +181,8 @@ def try_out(visitor):
             continue
         if result.question != message:
             print(f"Understood as: {result.question}")
-        print(f"\n{result.text}\n\nAnswered: {'yes' if result.answered else 'no'}")
+        answered = {True: "yes", False: "no", None: "could not check"}[result.answered]
+        print(f"\n{result.text}\n\nAnswered: {answered}")
         print(f"Sources: {'; '.join(result.sources) or 'none'}")
         print(f"Retried with the whole Knowledge Base: {'yes' if result.retried else 'no'}")
         with database.connect() as connection:

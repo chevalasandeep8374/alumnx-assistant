@@ -24,6 +24,9 @@ MODELS = {
     "gemini-embedding-2": ("0.20", "none"),
     "gemini-3.5-flash-lite": ("0.30", "2.50"),
     "gemini-helium": ("1.50", "7.50"),
+    "gemini-4-hydrogen": ("1.50", "7.50"),
+    "gemini-3.8-flash": ("1.50", "7.50"),
+    "gemini-3.6-flash": ("1.50", "7.50"),
 }
 LANES = {
     "**Lane A": ["complete a follow-up question", "search 6 sections", "5 Write", "6 Check",
