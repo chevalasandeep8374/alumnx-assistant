@@ -25,6 +25,9 @@ PRICES = {
 
 VECTOR_SIZE = 768
 
+# How much the strong model thinks before it writes. Thinking is billed as output, and without this it uses "high".
+STRONG_THINKING = "low"
+
 # How long one try may take, and the waits between tries when Gemini is busy.
 # Together the waits last just over a minute, so a limit per minute has time to reset.
 GEMINI_TIME_LIMIT_SECONDS = 60

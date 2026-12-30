@@ -228,6 +228,13 @@ class BusyAndBroken(FakeGemini):
                 self.assertNotIn(SECRET_TEXT, log_text(caught.exception))
         self.sleep.assert_not_called()
 
+    def test_does_not_wait_for_the_daily_limit_of_the_free_tier(self):
+        message = "Rate limit exceeded (limit: 20 requests per day on Free Tier). Please retry in 23h14m39s."
+        self.answer(http(429, {"error": {"code": "too_many_requests", "message": message}}))
+        with self.assertRaises(gemini.GeminiError):
+            self.ask()
+        self.sleep.assert_not_called()
+
     def test_must_time_limit_and_lost_connection_raise_the_same_error(self):
         for problem in (httpx.ReadTimeout("slow"), httpx.ConnectError("offline"), httpx.LocalProtocolError(SECRET_TEXT)):
             with self.subTest(problem=type(problem).__name__):

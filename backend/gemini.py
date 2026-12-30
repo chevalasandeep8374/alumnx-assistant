@@ -20,6 +20,7 @@ from settings import (
     GEMINI_WAITS_SECONDS,
     PRICES,
     STRONG_MODEL,
+    STRONG_THINKING,
     VECTOR_SIZE,
     WRITING_MODEL,
 )
@@ -62,6 +63,7 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
     if strong:
         # From 12 January 2027 this model charges extra to remember input. We rarely repeat it, so we say no.
         body["cache_control"] = {"mode": "off"}
+        body["generation_config"] = {"thinking_level": STRONG_THINKING}
 
     def read(reply):
         if reply["status"] != "completed":
@@ -175,7 +177,7 @@ def _send(path, body):
 
 def _is_busy(reply):
     """A daily limit also sends 429, but waiting a minute does not help there."""
-    daily_limit = "quota_exceeded" in reply.text or "PerDay" in reply.text
+    daily_limit = any(sign in reply.text for sign in ("quota_exceeded", "PerDay", "per day"))
     return reply.status_code in BUSY and not daily_limit
 
 

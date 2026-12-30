@@ -55,6 +55,13 @@ def search(question, conversation_id=None, message_id=None):
     return join_lists(meaning=by_meaning, keyword=by_keyword)[:SECTIONS_WANTED]
 
 
+def all_sections():
+    """Return the whole Knowledge Base in its own order. It is small enough for one call."""
+    with database.connect() as connection:
+        rows = connection.execute("select id, heading, text from kb_sections order by position").fetchall()
+    return [Found(*row, {}) for row in rows]
+
+
 def join_lists(**lists):
     """Join result lists by place (reciprocal rank fusion): each list gives 1 / (60 + place) points.
 
