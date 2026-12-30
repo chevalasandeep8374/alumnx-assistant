@@ -60,7 +60,7 @@ One message travels like this:
 6. Check (lane A)
 7. Reply and record
 
-**Lane A, knowledge:** complete a question that needs the earlier chat, search 6 sections, 5 Write, 6 Check.
+**Lane A, knowledge:** complete a follow-up question, or one that needs facts about the visitor, search 6 sections, 5 Write, 6 Check.
 If the check fails, retry once with the whole Knowledge Base and the strong model, then check again.
 If it still fails, give an honest refusal.
 If no model can do the retry now, we did not check, so never say "not in the Knowledge Base".
@@ -89,6 +89,11 @@ Start the backend from the project root: `backend\.venv\Scripts\python -m uvicor
 **The chat page:** `web/components/Assistant.tsx` holds all chats and what is open. Only `web/lib/api.ts` calls the backend, and it turns every failure into one `Problem` with a text for the visitor.
 The address holds the open chat (`/?chat=ID`), so a reload opens it again. `web/next.config.ts` passes `/api` on and waits up to 2 minutes.
 Answers are shown as text. Never use `dangerouslySetInnerHTML`.
+
+**One cookie, one id per message:** the page asks for the chats when it opens, and this gives a new visitor the cookie. No message is sent before that.
+The page gives every message an id (`sent_id`). After "Try again" or a reload, the same message comes with the same id, so it is saved once and answered once.
+The database enforces it: `sent_id` and `answer_to` (the question of an answer) are unique. While a message is still in work, the backend says 409 and the page asks again.
+`web/lib/unanswered.ts` keeps a question in the browser tab until its answer is there.
 
 Start the page in a second terminal, also from the project root: `npm.cmd --prefix web run dev`. Open http://localhost:3000. PowerShell blocks plain `npm` on this computer.
 The browser tests are in `web/tests` and use a made-up backend, so they cost nothing: `npm.cmd --prefix web test`.

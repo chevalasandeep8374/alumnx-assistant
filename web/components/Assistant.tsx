@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Chat,
   type ChatRow,
@@ -11,23 +11,24 @@ import {
   Problem,
   keepTrying,
   listChats,
+  newId,
   offline,
   readChat,
   sendMessage,
 } from "@/lib/api";
+import { forget, remember, unanswered } from "@/lib/unanswered";
 import ChatList from "./ChatList";
 import Conversation from "./Conversation";
 
 /**
  * One chat as the page knows it.
  * "key" stays the same when a new chat gets its id, so a half-typed message is not lost at that moment.
- * "resumed" means that the page was reloaded while the answer was still on its way.
  */
 export type Talk = {
   key: string;
   messages: Message[];
   total: Total;
-  waiting: "" | "sent" | "resumed";
+  waiting: boolean;
   problem: Problem | null;
 };
 
@@ -41,6 +42,7 @@ export default function Assistant() {
   const [talks, setTalks] = useState<Record<string, Talk>>({});
   const [newChats, setNewChats] = useState(0); // counts them, so each new chat starts with an empty text field
   const [trouble, setTrouble] = useState<Problem | null>(null);
+  const onTheWay = useRef(new Map<string, Set<string>>()); // each message that waits for its answer -> where it is shown
 
   useEffect(() => keepTrying(listChats, setChats, report), []);
 
@@ -55,19 +57,18 @@ export default function Assistant() {
     };
   }, []);
 
-  // Only another chat starts this again. New messages of the open chat arrive through send().
+  // Only another chat starts this again. New messages of the open chat arrive through deliver().
   useEffect(() => {
-    if (selected === NEW) return;
+    if (selected === NEW) {
+      const question = unanswered(NEW);
+      if (question && !talks[NEW]) resume(NEW, { ...empty, messages: [question] });
+      return;
+    }
     forgetNew();
-    const known = selected && talks[selected];
-    if (!selected || (known && known.waiting !== "resumed")) return;
+    if (!selected || talks[selected]) return;
     return keepTrying(
-      () => readChat(selected),
-      (chat) => {
-        const talk = talkOf(chat);
-        setTalks((all) => ({ ...all, [selected]: talk }));
-        return talk.waiting === "resumed"; // then look again for the answer
-      },
+      (signal) => readChat(selected, signal),
+      (chat) => resume(selected, talkOf(chat)),
       (problem) => {
         report(problem);
         if (problem?.kind === "missing") show(NEW, "replace");
@@ -86,6 +87,7 @@ export default function Assistant() {
 
   /** The new chat got its id or was given up, so the next "New chat" is empty. */
   function forgetNew() {
+    if (!talks[NEW]?.waiting) forget(NEW);
     setTalks(({ [NEW]: old, ...rest }) => (old?.waiting ? { ...rest, [NEW]: old } : rest));
     setNewChats((number) => number + 1);
   }
@@ -96,36 +98,54 @@ export default function Assistant() {
     show(id);
   }
 
-  const empty: Talk = { key: `${NEW}${newChats}`, messages: [], total: NO_COST, waiting: "", problem: null };
+  const empty: Talk = { key: `${NEW}${newChats}`, messages: [], total: NO_COST, waiting: false, problem: null };
 
-  async function send(text: string, before: Talk) {
-    const id = selected ?? NEW;
+  function send(text: string, before: Talk) {
     if (!selected) show(NEW, "replace");
     forgetMissing();
-    const now = new Date();
-    const message: Message = { id: `sent ${now.getTime()}`, role: "user", text, created_at: now.toISOString() };
-    const sent: Talk = { ...before, messages: [...before.messages, message], waiting: "sent", problem: null };
-    setTalks((all) => ({ ...all, [id]: sent }));
+    const id = newId();
+    const question: Message = { id, sent_id: id, role: "user", text, created_at: new Date().toISOString() };
+    deliver(selected ?? NEW, { ...before, messages: [...before.messages, question] });
+  }
+
+  /** After a reload, a question without an answer goes to the backend again. Only an old one waits for "Try again". */
+  function resume(id: string, talk: Talk) {
+    const last = talk.messages.at(-1);
+    const noAnswer = last?.role === "user";
+    if (noAnswer && Date.now() - Date.parse(last.created_at) < ANSWER_TAKES_AT_MOST_MS) return deliver(id, talk);
+    const problem = noAnswer ? new Problem("refused", "This message got no answer.") : null;
+    setTalks((all) => ({ ...all, [id]: { ...talk, problem } }));
+  }
+
+  /** Bring the last message of a chat to the backend, for the first time or again. Its sent_id stays the same. */
+  async function deliver(id: string, before: Talk) {
+    const question = before.messages.at(-1)!;
+    const talk: Talk = { ...before, waiting: true, problem: null };
+    setTalks((all) => ({ ...all, [id]: talk }));
+    const shownIn = onTheWay.current.get(question.sent_id!);
+    if (shownIn) return void shownIn.add(id); // the visitor opened the same chat from the list
+    const places = new Set([id]);
+    onTheWay.current.set(question.sent_id!, places);
+    remember(id, question);
     try {
-      const reply = await sendMessage(text, id === NEW ? null : id);
-      finish(id, reply.chat_id, withReply(sent, reply));
+      const reply = await sendMessage(question, id === NEW ? null : id);
+      forget(id);
+      finish(places, reply.chat_id, withReply(talk, reply));
     } catch (error) {
       const problem = error as Problem;
-      finish(id, problem.chatId ?? id, { ...sent, waiting: "", problem });
+      finish(places, problem.chatId ?? id, { ...talk, waiting: false, problem });
     }
+    onTheWay.current.delete(question.sent_id!);
     listChats().then(setChats, () => {}); // the backend shortens the title. If this fails, our own list stays
   }
 
   /** The first reply tells the id of a new chat. The address changes only if the visitor still looks at that chat. */
-  function finish(id: string, realId: string, talk: Talk) {
-    setTalks((all) => ({ ...all, [id]: talk, [realId]: talk }));
+  function finish(places: Set<string>, realId: string, talk: Talk) {
+    const news = Object.fromEntries([...places, realId].map((id) => [id, talk]));
+    setTalks((all) => ({ ...all, ...news }));
     if (realId !== NEW) setChats((rows) => moveUp(rows ?? [], realId, talk));
-    if (id !== realId && openChat() === id) show(realId, "replace");
-  }
-
-  function sendAgain(talk: Talk) {
-    const last = talk.messages.at(-1)!;
-    send(last.text, { ...talk, messages: talk.messages.slice(0, -1) });
+    const lookingAt = openChat(); // null: the list, on a phone
+    if (lookingAt && lookingAt !== realId && places.has(lookingAt)) show(realId, "replace");
   }
 
   const isNew = !selected || selected === NEW;
@@ -146,7 +166,7 @@ export default function Assistant() {
         talk={talk}
         onBack={chats?.length ? () => open(null) : null}
         onSend={(text) => talk && send(text, talk)}
-        onSendAgain={() => talk && sendAgain(talk)}
+        onSendAgain={() => talk && deliver(selected ?? NEW, talk)}
       />
     </main>
   );
@@ -169,12 +189,12 @@ function moveUp(rows: ChatRow[], id: string, talk: Talk): ChatRow[] {
   return [row, ...rows.filter((other) => other.id !== id)];
 }
 
+/** The saved chat, and the last question if the page was reloaded before the backend had it. */
 function talkOf(chat: Chat): Talk {
-  const last = chat.messages.at(-1);
-  const talk: Talk = { key: chat.id, messages: chat.messages, total: chat.total, waiting: "", problem: null };
-  if (last?.role !== "user") return talk;
-  if (Date.now() - Date.parse(last.created_at) < ANSWER_TAKES_AT_MOST_MS) return { ...talk, waiting: "resumed" };
-  return { ...talk, problem: new Problem("refused", "This message got no answer.") };
+  const question = unanswered(chat.id);
+  const lost = question && !chat.messages.some((message) => message.sent_id === question.sent_id);
+  const messages = lost ? [...chat.messages, question] : chat.messages;
+  return { key: chat.id, messages, total: chat.total, waiting: false, problem: null };
 }
 
 function withReply(talk: Talk, reply: Reply): Talk {
@@ -186,10 +206,5 @@ function withReply(talk: Talk, reply: Reply): Talk {
     sources: reply.sources,
     steps: reply.steps,
   };
-  const total = {
-    input_tokens: talk.total.input_tokens + reply.total.input_tokens,
-    output_tokens: talk.total.output_tokens + reply.total.output_tokens,
-    cost_usd: talk.total.cost_usd + reply.total.cost_usd,
-  };
-  return { ...talk, messages: [...talk.messages, answer], total, waiting: "", problem: null };
+  return { ...talk, messages: [...talk.messages, answer], total: reply.chat_total, waiting: false };
 }

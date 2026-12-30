@@ -130,3 +130,8 @@ alter table daily_limits enable row level security;
 
 -- The id of the last message that the summary covers.
 alter table conversations add column if not exists summarized_until bigint not null default 0;
+
+-- The page gives every visitor's message an id, and an answer points to its question.
+-- "unique" means: the same message is never saved twice and never answered twice, whatever the code does.
+alter table messages add column if not exists sent_id uuid unique;
+alter table messages add column if not exists answer_to bigint unique references messages on delete cascade;

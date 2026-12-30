@@ -5,6 +5,7 @@ Paste the output into https://mermaid.live to see the picture.
 """
 
 import logging
+import threading
 import traceback
 from pathlib import Path
 from uuid import UUID
@@ -23,6 +24,7 @@ log = logging.getLogger("uvicorn.error")
 
 NO_SUCH_CHAT = (404, "This chat does not exist.")
 TRY_AGAIN = (503, "Sorry, something went wrong on our side. Please try again in a moment.")
+STILL_WORKING = (409, "I am still working on this message.")
 
 GREETING = "Happy to help! You can ask me about our programs, fees, dates, placement support or a career in AI."
 OFF_TOPIC = "I can only help with Alumnx AI Labs, careers in AI and jobs. What would you like to know about those?"
@@ -39,12 +41,14 @@ class State(LaneA, total=False):
 
     visitor: UUID | None
     chat: UUID | None  # None: a new chat
+    sent_id: UUID  # from the page. The same message sent again has the same id
     address: str
     error: tuple  # the status and the text for the visitor, when we stop early
     understood: Understood
     lane: str
     answer_id: int
     steps: list  # what every step cost
+    chat_total: dict
 
 
 def guard_message(state):
@@ -55,7 +59,8 @@ def guard_message(state):
 
 def load_memory(state):
     """The message is saved here, before the first AI call, so that every cost row can point to it."""
-    return chats.open_chat(state["visitor"], state["chat"], state["message"]) or {"error": NO_SUCH_CHAT}
+    opened = chats.open_chat(state["visitor"], state["chat"], state["message"], state["sent_id"])
+    return opened or {"error": NO_SUCH_CHAT}
 
 
 def understand_message(state):
@@ -78,8 +83,8 @@ def lane_b(state):
 def reply_and_record(state):
     text = state.get("text") or ready_text(state["lane"], state["understood"])
     topic = state["understood"].topic.value
-    answer_id, steps = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []))
-    return {"text": text, "answer_id": answer_id, "steps": steps}
+    saved = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []))
+    return {"text": text, **saved}
 
 
 def ready_text(lane, understood):
@@ -101,7 +106,8 @@ def answered_from_chat(state):
 
 
 def go_on(state):
-    return "stop" if "error" in state else "go on"
+    """Stop after an error, and when this message was answered before."""
+    return "stop" if "error" in state or "answer_id" in state else "go on"
 
 
 def build():
@@ -130,11 +136,24 @@ def build():
 
 
 AGENT = build()
+in_work = set()  # the sent_id of every message that we are answering now
+lock = threading.Lock()
 
 
-def run(message, visitor, chat, address):
-    """Send one message through the agent. Return the last state, with "error" when there is no answer."""
-    state = {"message": message, "visitor": visitor, "chat": chat, "address": address}
+def run(message, sent_id, visitor, chat, address):
+    """Answer one message, but never the same one twice at the same time. The page then asks again a little later."""
+    with lock:
+        if sent_id in in_work:
+            return {"error": STILL_WORKING}
+        in_work.add(sent_id)
+    try:
+        return last_state({"message": message, "sent_id": sent_id, "visitor": visitor, "chat": chat, "address": address})
+    finally:
+        in_work.discard(sent_id)
+
+
+def last_state(state):
+    """Send the message through the agent. The last state has "error" when there is no answer."""
     try:
         for state in AGENT.stream(state, stream_mode="values"):
             pass  # keep the last state, so that we know how far a failed message came

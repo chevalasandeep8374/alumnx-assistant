@@ -59,8 +59,8 @@ class OneConnection(unittest.TestCase):
     def one(self, query, *values):
         return self.db.execute(query, values).fetchone()
 
-    def send(self, text, chat=None, browser=None):
-        return (browser or self.browser).post("/api/messages", json={"text": text, "chat_id": chat})
+    def send(self, text, chat=None, browser=None, **more):
+        return (browser or self.browser).post("/api/messages", json={"text": text, "chat_id": chat, **more})
 
 
 class FakeGemini(OneConnection):
@@ -188,6 +188,19 @@ class Visitors(FakeGemini):
                 self.assertEqual(reply.status_code, 200)
                 self.assertNotIn(reply.cookies["visitor"], (made_up, first))
 
+    def test_must_a_new_visitor_has_the_cookie_before_the_first_message(self):
+        for made_up in (None, str(uuid4()), "nonsense"):
+            with self.subTest(made_up):
+                browser = TestClient(app, cookies={"visitor": made_up} if made_up else None)
+                opened = browser.get("/api/chats")
+                visitor = opened.cookies["visitor"]
+                self.assertEqual((opened.json(), visitor == made_up), ([], False))
+                self.assertIn("httponly", opened.headers["set-cookie"].lower())
+                browser = TestClient(app, cookies={"visitor": visitor})
+                self.assertEqual(browser.get("/api/chats").cookies["visitor"], visitor)
+                self.assertEqual(self.send("Hi", browser=browser).cookies["visitor"], visitor)
+                self.assertEqual(len(browser.get("/api/chats").json()), 1)
+
     def test_must_nobody_opens_or_uses_the_chat_of_another_visitor(self):
         mine = self.send(PRIVATE).json()["chat_id"]
         other = TestClient(app)
@@ -223,6 +236,72 @@ class Visitors(FakeGemini):
                                ("x" * 80, "x" * 50 + "…")):
             with self.subTest(message=message[:20]):
                 self.assertEqual(chats.title_of(message), title)
+
+
+class SentTwice(FakeGemini):
+    """The page gives every message an id. After "Try again" or a reload, the same message comes with the same id."""
+
+    def saved(self, chat):
+        return [(message["role"], message["text"]) for message in self.browser.get(f"/api/chats/{chat}").json()["messages"]]
+
+    def test_must_a_failed_message_is_saved_once_and_then_answered(self):
+        before = self.send("My first question").json()["chat_id"]
+        for name, chat in (("new chat", None), ("old chat", before)):
+            with self.subTest(name):
+                sent_id = str(uuid4())
+                self.gemini.side_effect = httpx.ConnectError("down")
+                with self.assertLogs("uvicorn.error", "ERROR"):
+                    failed = self.send("What do you teach?", chat, sent_id=sent_id)
+                self.gemini.side_effect = self.reply
+                self.assertEqual(failed.status_code, 503)
+                again = self.send("What do you teach?", chat, sent_id=sent_id).json()
+                self.assertEqual([step["step"] for step in again["steps"]], ["understand"] + ["understand", "search", "write"])
+                read = self.browser.get(f"/api/chats/{again['chat_id']}").json()
+                self.assertEqual((read["messages"][-1]["steps"], read["total"]), (again["steps"], again["chat_total"]))
+                self.assertEqual((again["chat_id"], again["answer"]), (failed.json()["chat_id"], "We teach AI."))
+                self.assertEqual(self.saved(again["chat_id"])[-2:],
+                                 [("user", "What do you teach?"), ("assistant", "We teach AI.")])
+                self.assertEqual(len(self.saved(again["chat_id"])), 4 if chat else 2)
+        self.assertEqual(len(self.browser.get("/api/chats").json()), 2)
+
+    def test_must_an_answered_message_gets_the_same_answer_without_an_ai_call(self):
+        sent_id = str(uuid4())
+        first = self.send("What do you teach?", sent_id=sent_id).json()
+        self.calls.clear()
+        self.drafts = [{**GOOD, "answer": "Something else."}]
+        for text, chat in (("What do you teach?", None), ("another text", first["chat_id"])):
+            with self.subTest(text):
+                self.assertEqual(self.send(text, chat, sent_id=sent_id).json(), first)
+        self.assertEqual((self.calls, len(self.saved(first["chat_id"]))), ([], 2))
+
+    def test_must_a_message_is_not_answered_twice_at_the_same_time(self):
+        sent_id, second = str(uuid4()), []
+
+        def reply(url, json, **options):
+            self.gemini.side_effect = self.reply  # only the first call does this
+            second.append(self.send("What do you teach?", sent_id=sent_id))  # sent again while Gemini still works
+            return self.reply(url, json)
+
+        self.gemini.side_effect = reply
+        first = self.send("What do you teach?", sent_id=sent_id)
+        self.assertEqual((first.status_code, second[0].status_code), (200, 409))
+        self.assertEqual((self.names(), len(self.saved(first.json()["chat_id"]))), (["understand", "search", "write"], 2))
+
+    def test_must_the_id_of_another_visitor_opens_nothing(self):
+        sent_id = str(uuid4())
+        self.send(PRIVATE, sent_id=sent_id)
+        self.calls.clear()
+        reply = self.send("Hi", browser=TestClient(app), sent_id=sent_id)
+        self.assertEqual((reply.status_code, reply.json()["error"]), (404, "This chat does not exist."))
+        self.assertEqual(self.calls, [])
+
+    def test_must_the_database_refuses_a_second_copy_and_a_second_answer(self):
+        body = self.send("Hi", sent_id=str(uuid4())).json()
+        for role, column in (("user", "sent_id"), ("assistant", "answer_to")):
+            with self.subTest(column), self.assertRaises(psycopg.errors.UniqueViolation), self.db.transaction():
+                self.db.execute(
+                    f"insert into messages (conversation_id, role, text, {column}) select conversation_id, role, text, {column}"
+                    " from messages where conversation_id = %s and role = %s", [body["chat_id"], role])
 
 
 class Guard(FakeGemini):

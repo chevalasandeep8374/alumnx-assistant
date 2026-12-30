@@ -21,6 +21,15 @@ async function ask(page: Page, text: string) {
   await expect(answers(page)).toHaveCount(before + 1);
 }
 
+/** What the backend saved for this visitor: every chat with the roles and texts of its messages. */
+async function saved(page: Page): Promise<string[][]> {
+  const chats: { id: string }[] = await (await page.request.get("/api/chats")).json();
+  return Promise.all(chats.map(async ({ id }) => {
+    const { messages } = await (await page.request.get(`/api/chats/${id}`)).json();
+    return messages.map((message: { role: string; text: string }) => `${message.role}: ${message.text}`);
+  }));
+}
+
 async function toList(page: Page) {
   if (isPhone(page)) await page.getByRole("button", { name: "Back to your chats" }).click();
 }
@@ -84,6 +93,79 @@ test("a reload while the answer is on its way still brings the answer", async ({
   await expect(answers(page)).toHaveCount(2, { timeout: 12_000 });
 });
 
+test("MUST: a new visitor has the cookie before the first message, and a reload before the first answer loses nothing", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByText("Your chats will appear here.")).toBeAttached();
+  const visitor = (await context.cookies()).find((cookie) => cookie.name === "visitor");
+  expect(visitor?.httpOnly).toBe(true);
+  await send(page, "my first slow one");
+  await expect(rows(page)).toHaveCount(0); // the page does not know the new chat yet
+  await expect.poll(() => saved(page)).toEqual([["user: my first slow one"]]);
+  await page.reload();
+  await expect(mine(page)).toHaveText(/my first slow one/);
+  await expect(page.getByRole("log").getByText("typing…")).toBeVisible();
+  await expect(rows(page)).toHaveText(/my first slow one/, { useInnerText: false });
+  await expect(answers(page)).toContainText("Answer to: my first slow one", { timeout: 12_000 });
+  await expect(page).toHaveURL(/chat=[\w-]{36}$/);
+  expect(await saved(page)).toEqual([["user: my first slow one", "assistant: Answer to: my first slow one"]]);
+  expect((await context.cookies()).find((cookie) => cookie.name === "visitor")?.value).toBe(visitor?.value);
+});
+
+test("MUST: a reload even before the backend has the first message loses nothing", async ({ page }) => {
+  let asleep = true;
+  const messages: unknown[] = [];
+  await page.route("**/api/chats", (route) => asleep ? route.fulfill({ status: 502, body: "starting" }) : route.continue());
+  page.on("request", (request) => request.method() === "POST" && messages.push(request.postDataJSON()));
+  await page.goto("/?chat=new");
+  await send(page, "am I too early?");
+  await expect(page.getByRole("log").getByText("typing…")).toBeVisible();
+  await page.reload();
+  await expect(mine(page)).toHaveText(/am I too early\?/);
+  expect(messages).toEqual([]); // without the cookie, the chat would belong to nobody
+  asleep = false;
+  await expect(answers(page)).toContainText("Answer to: am I too early?", { timeout: 10_000 });
+  expect(await saved(page)).toEqual([["user: am I too early?", "assistant: Answer to: am I too early?"]]);
+  await toList(page);
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page.locator(".welcome")).toBeVisible(); // the answered question does not come back
+  await page.reload();
+  await expect(page.locator(".welcome")).toBeVisible();
+  await expect(mine(page)).toHaveCount(0);
+});
+
+test("MUST: Try again never saves or answers the same question twice", async ({ page }) => {
+  const once = (text: string) => [`user: ${text}`, `assistant: Answer to: ${text}`];
+  const ids: string[] = [];
+  page.on("request", (request) => request.method() === "POST" && ids.push(request.postDataJSON().sent_id));
+  const tryAgain = page.getByRole("button", { name: "Try again" });
+  await page.goto("/");
+
+  await send(page, "broken"); // saved, but the answer failed
+  await tryAgain.click();
+  await expect(answers(page)).toHaveCount(1);
+  expect(await saved(page)).toEqual([once("broken")]);
+  expect(ids).toEqual([ids[0], ids[0]]);
+
+  for (const [number, text] of ["the answer got lost", "a slow one, sent again too early"].entries()) {
+    await page.route("**/api/messages", async (route) => {
+      const answered = route.fetch(); // the backend gets the message, but the page does not get the answer
+      if (number === 0) await answered;
+      else answered.catch(() => {});
+      await route.abort();
+    }, { times: 1 });
+    await send(page, text);
+    await tryAgain.click();
+    await expect(answers(page)).toHaveCount(number + 2, { timeout: 12_000 });
+    await expect(mine(page)).toHaveCount(number + 2);
+  }
+  const all = ["broken", "the answer got lost", "a slow one, sent again too early"].flatMap(once);
+  expect(await saved(page)).toEqual([all]);
+  expect(new Set(ids).size).toBe(3);
+  await page.reload();
+  await expect(page.locator(".bubble .text")).toHaveCount(6);
+  await expect(page.locator(".total")).toContainText("$0.0031"); // three answers, each one counted once
+});
+
 test("MUST: the list shows the chats, newest first, and a phone shows one side at a time", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".chat")).toBeVisible(); // somebody without chats sees the new chat, also on a phone
@@ -118,6 +200,19 @@ test("a late answer lands in its own chat, and a half-typed message stays", asyn
   await toList(page);
   await rows(page).filter({ hasText: "slow" }).getByRole("button").click();
   await expect(answers(page)).toHaveCount(2);
+});
+
+test("a phone stays on the list when the first answer of a new chat arrives", async ({ page }) => {
+  test.skip(!isPhone(page), "a desktop shows both sides");
+  await page.goto("/");
+  await ask(page, "quick");
+  await toList(page);
+  await page.getByRole("button", { name: "New chat" }).click();
+  await send(page, "a slow one");
+  await toList(page);
+  await expect(rows(page)).toHaveText([/a slow one/, /quick/], { timeout: 8000 });
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("MUST: answers and messages are text, never HTML, and links are safe", async ({ page }) => {

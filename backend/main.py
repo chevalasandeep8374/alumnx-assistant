@@ -4,11 +4,11 @@ backend\\.venv\\Scripts\\python -m uvicorn main:app --app-dir backend
 """
 
 import os
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import agent
 import chats
@@ -22,6 +22,7 @@ app = FastAPI(title="Alumnx Assistant")
 class NewMessage(BaseModel):
     text: str
     chat_id: UUID | None = None  # empty for a new chat
+    sent_id: UUID = Field(default_factory=uuid4)  # the page's own id, so the same message sent again is recognised
 
 
 @app.middleware("http")
@@ -41,11 +42,9 @@ def health():
 
 @app.post("/api/messages")
 def send_message(new: NewMessage, request: Request, response: Response):
-    state = agent.run(new.text, visitor_of(request), new.chat_id, address_of(request))
+    state = agent.run(new.text, new.sent_id, visitor_of(request), new.chat_id, address_of(request))
     if "ids" in state:  # the visitor and the chat exist now, also when the answer failed
-        response.set_cookie(
-            COOKIE, str(state["visitor"]), max_age=COOKIE_SECONDS, httponly=True, secure=in_production(), samesite="lax"
-        )
+        give_cookie(response, state["visitor"])
     if "error" in state:
         response.status_code, text = state["error"]
         return {"error": text, "chat_id": state["chat"] if "ids" in state else None}
@@ -57,12 +56,16 @@ def send_message(new: NewMessage, request: Request, response: Response):
         "sources": state.get("sources", []),
         "steps": state["steps"],
         "total": chats.total_of(state["steps"]),
+        "chat_total": state["chat_total"],
     }
 
 
 @app.get("/api/chats")
-def list_chats(request: Request):
-    return chats.list_chats(visitor_of(request))
+def list_chats(request: Request, response: Response):
+    """The page asks this when it opens, so a new visitor has the cookie before the first message."""
+    visitor, found = chats.list_chats(visitor_of(request))
+    give_cookie(response, visitor)
+    return found
 
 
 @app.get("/api/chats/{chat_id}")
@@ -73,6 +76,12 @@ def read_chat(chat_id: UUID, request: Request):
 
 def refusal(status, text):
     return JSONResponse({"error": text}, status)
+
+
+def give_cookie(response, visitor):
+    response.set_cookie(
+        COOKIE, str(visitor), max_age=COOKIE_SECONDS, httponly=True, secure=in_production(), samesite="lax"
+    )
 
 
 def in_production():

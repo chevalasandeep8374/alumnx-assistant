@@ -13,6 +13,7 @@ const STEPS = [
   { step: "write", model: "gemini-3.5-flash-lite", input_tokens: 1900, output_tokens: 80, cost_usd: 0.00077, ms: 2100 },
 ];
 const visitors = new Map(); // the cookie -> the chats of this visitor
+const inWork = new Set(); // the sent_id of every message that gets its answer now
 let messageId = 0;
 
 const total = (steps) => ({
@@ -27,43 +28,53 @@ const save = (chat, message) => {
   return messageId;
 };
 
-async function answer(text, chat) {
-  save(chat, { role: "user", text });
+// Like the real backend: a message with a known sent_id is not saved again, and its answer comes back a second time.
+async function answer(text, sent_id, chat) {
+  const steps = () => chat.messages.flatMap((message) => message.steps ?? []);
+  const result = ({ id, text, sources }) =>
+    [200, { chat_id: chat.id, message_id: id, answer: text, answered: true, sources, steps: STEPS, total: total(STEPS), chat_total: total(steps()) }];
+  const known = chat.messages.findIndex((message) => message.sent_id === sent_id);
+  if (known >= 0 && chat.messages[known + 1]) return result(chat.messages[known + 1]);
+  if (known < 0) save(chat, { role: "user", text, sent_id });
   await wait(text.includes("slow") ? 4000 : 400);
   if (text.includes("broken") && !chat.broken) {
     chat.broken = true; // only the first time, so "Try again" works
     return [503, { error: "Sorry, something went wrong on our side. Please try again in a moment.", chat_id: chat.id }];
   }
   const reply = ANSWERS[text] ?? `Answer to: ${text}`;
-  const message_id = save(chat, { role: "assistant", text: reply, sources: SOURCES, steps: STEPS });
-  return [200, { chat_id: chat.id, message_id, answer: reply, answered: true, sources: SOURCES, steps: STEPS, total: total(STEPS) }];
+  save(chat, { role: "assistant", text: reply, sources: SOURCES, steps: STEPS });
+  return result(chat.messages.at(-1));
 }
 
 async function handle(request, body) {
   const cookie = request.headers.cookie?.match(/visitor=([\w-]+)/)?.[1];
+  const visitor = visitors.has(cookie) ? cookie : randomUUID();
   const chats = visitors.get(cookie) ?? [];
   const path = request.url.replace("/api/", "");
   if (path === "chats") {
+    visitors.set(visitor, chats);
     const rows = chats.map(({ id, title, last_message_at }) => ({ id, title, last_message_at }));
-    return [200, rows.sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))];
+    return [200, rows.sort((a, b) => b.last_message_at.localeCompare(a.last_message_at)), visitor];
   }
   if (path.startsWith("chats/")) {
     const chat = chats.find((one) => one.id === path.slice(6));
     if (!chat) return [404, { error: "This chat does not exist." }];
     return [200, { ...chat, total: total(chat.messages.flatMap((message) => message.steps ?? [])) }];
   }
-  const { text, chat_id } = JSON.parse(body);
+  const { text, sent_id, chat_id } = JSON.parse(body);
+  if (inWork.has(sent_id)) return [409, { error: "I am still working on this message.", chat_id: null }];
   if (text.includes("limit")) {
     return [429, { error: "You sent many messages in a short time. Please wait a few minutes and try again.", chat_id: null }];
   }
-  let chat = chats.find((one) => one.id === chat_id);
-  let visitor = cookie;
+  let chat = chats.find((one) => one.id === chat_id || one.messages.some((message) => message.sent_id === sent_id));
   if (!chat) {
     chat = { id: randomUUID(), title: text.slice(0, 50), messages: [] };
-    visitor = visitors.has(cookie) ? cookie : randomUUID();
     visitors.set(visitor, [...chats, chat]);
   }
-  return [...(await answer(text, chat)), visitor];
+  inWork.add(sent_id);
+  const reply = await answer(text, sent_id, chat);
+  inWork.delete(sent_id);
+  return [...reply, visitor];
 }
 
 createServer(async (request, response) => {
