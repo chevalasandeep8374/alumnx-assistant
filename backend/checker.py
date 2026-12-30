@@ -26,6 +26,11 @@ AMOUNT = r"(lakh|lac|lpa|crore|thousand|k)s?\b"
 RUPEES = r"(?:₹|(?<![a-z])(?:rs|inr|rupees?)\.?)"
 ENDINGS = r"(?:com|in|org|net|io|ai|co|dev|app|edu|gov|me|info|ly|gle|gl|be|xyz|site|online|page|link|academy|us|uk)"
 REST = r"[^\s<>()\[\]\"'|]"
+# "The documents do not mention instalments" or "There is no information about it".
+NOT_THERE = re.compile(
+    r"\b(?:documents?|sections?|information)\b[^.!?]{0,60}(?:\bnot|n['’]t|\bnahin?)\b"
+    r"|\bno\s+(?:\w+\s+)?(?:information|mention)\b", re.IGNORECASE
+)
 WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 
 # A visitor's own number may come back when it is small, like an age or years of experience.
@@ -37,6 +42,11 @@ class Fact(NamedTuple):
     kind: str
     value: object
     written: str
+
+
+def says_not_there(answer):
+    """Whether the answer only tells that the information is missing. That is no answer, so it must become a refusal."""
+    return bool(NOT_THERE.search(answer))
 
 
 def problems(answer, source, question=""):

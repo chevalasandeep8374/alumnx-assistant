@@ -1,7 +1,7 @@
 """Step 7 checks: answer one question from the Knowledge Base.
 
-The checker and the flow are tested with made-up text and made-up replies. Two tests ask real questions.
-RealQuestionsWithRetry uses the strong models 5 times (about 0.07 USD). The free tier allows few such calls a day.
+The checker and the flow are tested with made-up text and made-up replies. The classes that start with "Real" ask real
+questions: about 60 Gemini calls, 0.06 USD, and some minutes because of the limit per minute.
 """
 
 import json
@@ -17,8 +17,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import answer  # noqa: E402
 import checker  # noqa: E402
-from gemini import GeminiError, Label, Unavailable  # noqa: E402
-from search import Found  # noqa: E402
+from gemini import BudgetUsedUp, GeminiError, TooManyRequests, Unavailable  # noqa: E402
+from search import Found, all_sections  # noqa: E402
+from settings import RETRY_THINKING, THINKING  # noqa: E402
 
 SOURCE = """Program | Fee
 Standard | ₹20,060 incl. GST (₹17,000 + 18% GST)
@@ -93,8 +94,25 @@ TYPED_WRONG = [
     ("Can I call 98765 43210?", "Yes, call 98765 43210."),
 ]
 
+MISSING = [
+    "The documents do not provide information regarding payment in installments for our programs.",
+    "The sections don't mention a hostel.", "Information about EMI is not available.",
+    "There is no information about a hostel.", "Hostel ki information nahi hai.", "There is no mention of instalments.",
+]
+NOT_MISSING = [
+    "No prior AI experience is needed, but you should be comfortable programming.", "We do not guarantee a job.",
+    "No, the fee is ₹20,060.", "For more information, write to support@alumnx.com. We do not share your data.",
+    "One system answers questions over hundreds of documents.", "You do not need a technical background.",
+]
+
 
 class Checker(unittest.TestCase):
+    def test_must_an_answer_that_only_says_it_is_missing_is_noticed(self):
+        for answers, missing in ((MISSING, True), (NOT_MISSING, False)):
+            for answer in answers:
+                with self.subTest(answer=answer):
+                    self.assertEqual(checker.says_not_there(answer), missing)
+
     def test_must_right_answers_cause_no_false_alarm(self):
         for name, answers in RIGHT.items():
             for answer in answers:
@@ -133,7 +151,7 @@ class Flow(unittest.TestCase):
 
     def setUp(self):
         self.gemini = self.replace("gemini.generate")
-        self.decide = self.replace("gemini.decide", return_value={"program": Label("accelerator", 0.9)})
+        self.meant = self.replace("answer.which_program", return_value="accelerator")
         self.search = self.replace("answer.search", return_value=SIX)
         self.replace("answer.all_sections", return_value=WHOLE)
 
@@ -160,7 +178,7 @@ class Flow(unittest.TestCase):
         result = self.ask({})
         self.assertEqual(result, ("The fee is ₹20,060.", True, ["Heading 1"], False, "What is the fee?"))
         self.assertEqual(self.steps(), ["write"])
-        self.assertFalse(self.gemini.call_args.kwargs["strong"])
+        self.assertEqual(self.gemini.call_args.kwargs["thinking"], THINKING)
         self.assertEqual([section["number"] for section in self.sent()["sections"]], [1, 2, 3, 4, 5, 6])
 
     def test_must_only_a_real_follow_up_is_completed(self):
@@ -181,6 +199,7 @@ class Flow(unittest.TestCase):
             ("says found but names no section", {"sections": []}, "was not in the 6 sections"),
             ("section that does not exist", {"sections": [99]}, "was not in the 6 sections"),
             ("empty answer", {"answer": " "}, "was not in the 6 sections"),
+            ("only says that it is missing", {"answer": MISSING[0]}, "was not in the 6 sections"),
             ("wrong price", {"answer": "The fee is ₹15,000."}, "price ₹15,000"),
             ("right price, wrong section", {"sections": [3]}, "price ₹20,060"),
         ):
@@ -189,7 +208,7 @@ class Flow(unittest.TestCase):
                 result = self.ask(first, {"sections": [8], "answer": "TAs help from 5 to 7 PM."})
                 self.assertEqual(result[:4], ("TAs help from 5 to 7 PM.", True, ["Support"], True))
                 self.assertEqual(self.steps(), ["write", "retry"])
-                self.assertTrue(self.gemini.call_args.kwargs["strong"])
+                self.assertEqual(self.gemini.call_args.kwargs["thinking"], RETRY_THINKING)
                 self.assertIn(reason, self.sent()["first_try"])
                 self.assertEqual(len(self.sent()["sections"]), 8)
 
@@ -200,15 +219,30 @@ class Flow(unittest.TestCase):
         ):
             with self.subTest(facts=facts, meant=meant):
                 self.gemini.reset_mock()
-                self.decide.reset_mock()
-                self.decide.return_value = {"program": Label(meant, 0.9)}
+                self.meant.reset_mock()
+                self.meant.return_value = meant
                 self.ask({"sections": [3], "program": facts, "answer": "Ask in the group."}, {"program": "several"})
                 self.assertEqual(self.steps(), steps)
-                self.assertEqual(self.decide.call_count, 1 if meant else 0)
+                self.assertEqual(self.meant.call_count, 1 if meant else 0)
+
+    def test_must_the_sections_say_which_program_it_is_when_the_model_is_wrong(self):
+        """The facts are only about the hunt. The model calls them "several", because the contact stands beside them."""
+        hunt = Found(1, "6. FDE Talent Hunt > Mentoring during the hunt", "Ask in the group.", {})
+        both = Found(2, "3. Our programs", "AI FDE Accelerator | 6 weeks\nPersonalised AI Mentorship | 6 months", {})
+        self.search.return_value = [hunt, both, WHOLE[6]]
+        for numbers, meant, steps in (([1, 3], "not said", ["write", "retry"]), ([1, 3], "talent hunt", ["write"]),
+                                      ([1, 2], None, ["write"]), ([2, 3], None, ["write"]), ([3], None, ["write"])):
+            with self.subTest(sections=numbers, meant=meant):
+                self.gemini.reset_mock()
+                self.meant.reset_mock()
+                self.meant.return_value = meant
+                self.ask({"sections": numbers, "program": "several", "answer": "Ask in the group."}, {})
+                self.assertEqual(self.steps(), steps)
+                self.assertEqual(self.meant.call_count, 1 if meant else 0)
 
     def test_must_the_program_is_judged_on_the_complete_question(self):
         self.ask("Who helps me in the accelerator?", {}, message="And who helps me?", earlier=CHAT, follow_up=True)
-        self.assertEqual(self.decide.call_args.args[1], "Who helps me in the accelerator?")
+        self.assertEqual(self.meant.call_args.args[0], "Who helps me in the accelerator?")
 
     def test_must_a_program_named_earlier_in_the_chat_counts(self):
         """The message is clear alone, so it is no follow-up, but the chat says which program it means."""
@@ -216,14 +250,15 @@ class Flow(unittest.TestCase):
                              ("talent hunt", ["write", "complete question", "retry"])):
             with self.subTest(facts=facts):
                 self.gemini.reset_mock()
-                self.decide.side_effect = [{"program": Label(name, 0.9)} for name in ("not said", "accelerator")]
+                self.meant.side_effect = ["not said", "accelerator"]
                 self.ask({"program": facts}, "Who helps me in the accelerator?", {}, message="Who helps me?", earlier=CHAT)
                 self.assertEqual(self.steps(), steps)
                 if "retry" in steps:
                     self.assertEqual(self.sent()["question"], "Who helps me in the accelerator?")
 
     def test_must_a_second_failure_gives_a_refusal_with_the_contact_of_the_document(self):
-        for name, second in (("not there", NOT_THERE), ("wrong price", {"answer": "The fee is ₹15,000."})):
+        for name, second in (("not there", NOT_THERE), ("wrong price", {"answer": "The fee is ₹15,000."}),
+                             ("only says that it is missing", {"answer": MISSING[0]})):
             with self.subTest(name):
                 self.gemini.reset_mock()
                 result = self.ask(NOT_THERE, second)
@@ -231,16 +266,26 @@ class Flow(unittest.TestCase):
                 self.assertIn("support@alumnx.com", result.text)
                 self.assertIn("+91 99490 14298", result.text)
                 self.assertNotIn("15,000", result.text)
+                self.assertNotIn("documents", result.text)
                 self.assertEqual(self.steps(), ["write", "retry"])
 
-    def test_must_no_model_left_for_the_retry_is_not_the_same_as_not_there(self):
-        result = self.ask(NOT_THERE, Unavailable("used up or overloaded"))
-        self.assertIsNone(result.answered)  # false would count it as an unanswered question
-        self.assertEqual((result.sources, result.retried), ([], False))
-        for part in ("cannot check this fully right now", "support@alumnx.com", "+91 99490 14298"):
-            self.assertIn(part, result.text)
-        self.assertNotIn("could not find", result.text)
-        self.assertEqual(self.steps(), ["write", "retry"])
+    def test_must_a_retry_that_gemini_cannot_do_now_is_not_the_same_as_not_there(self):
+        for problem in (Unavailable("HTTP 502"), TooManyRequests("30 a minute"), BudgetUsedUp("used up")):
+            with self.subTest(problem=type(problem).__name__):
+                self.gemini.reset_mock()
+                result = self.ask(NOT_THERE, problem)
+                self.assertIsNone(result.answered)  # false would count it as an unanswered question
+                self.assertEqual((result.sources, result.retried), ([], False))
+                for part in ("cannot check this fully right now", problem.for_visitor, "support@alumnx.com",
+                             "+91 99490 14298"):
+                    self.assertIn(part, result.text)
+                self.assertNotIn("could not find", result.text)
+                self.assertEqual(self.steps(), ["write", "retry"])
+
+    def test_must_a_problem_before_the_retry_is_no_answer_at_all(self):
+        for problem in (Unavailable("HTTP 502"), TooManyRequests("30 a minute"), BudgetUsedUp("used up")):
+            with self.subTest(problem=type(problem).__name__), self.assertRaises(type(problem)):
+                self.ask(problem)
 
     def test_other_problems_in_the_retry_stay_errors(self):
         with self.assertRaises(GeminiError):
@@ -256,8 +301,19 @@ class Flow(unittest.TestCase):
         ids = {"conversation_id": "chat", "message_id": 7}
         self.ask("How much is it?", NOT_THERE, {}, earlier=CHAT, follow_up=True, **ids)
         self.ask({}, **ids)
-        for call in (*self.gemini.call_args_list, self.search.call_args, self.decide.call_args):
+        for call in (*self.gemini.call_args_list, self.search.call_args):
             self.assertEqual({name: call.kwargs[name] for name in ids}, ids)
+        self.assertEqual(self.meant.call_args.args[1], ids)
+
+
+class WhichProgram(unittest.TestCase):
+    def test_must_the_question_is_data_and_the_ids_are_saved(self):
+        with mock.patch("gemini.generate", return_value=answer.Meant(program="not said")) as generate:
+            self.assertEqual(answer.which_program("Is it online?", {"message_id": 7}), "not said")
+        self.assertEqual(generate.call_args.args, ("which program", answer.WHICH_PROGRAM, "Is it online?"))
+        self.assertEqual(generate.call_args.kwargs, {"schema": answer.Meant, "message_id": 7})
+        for program in ("accelerator", "mentorship", "talent hunt", "not said"):
+            self.assertIn(f"- {program}: ", answer.WHICH_PROGRAM)
 
 
 # question, what the answer must contain, what it must not contain, and whether the answer is there at all
@@ -266,6 +322,7 @@ REAL = [
     ("fees kitna hai bhai?", ["20,060", r"\bhai\b"], [], True),
     ("Which week covers RAG?", [r"\b4\b"], [], True),
     ("What is the fee with placement support?", [r"25,000 incl"], ["1,25,000"], True),
+    ("Do I need AI experience to join?", ["(?i)programming"], [], True),  # not for the accelerator without this
     ("Do I need AI experience to join the accelerator?", [r"(?i)\bno\b|not need|nahi"], [], True),
 ]
 # Visitors ask for what only one program offers without its name. The unclear ones must stay unclear.
@@ -275,18 +332,27 @@ MEANT = {
     "mentorship": ["Do I get one-on-one sessions with Vijender?", "Is there something for senior managers?"],
     "talent hunt": ["What do the winners get?", "How long is the internship?"],
     "not said": ["Can someone help me when my code has a bug?", "Who can I ask if I am stuck?", "How do I join?",
-                 "What is the fee?", "Can I get a referral from Vijender?", "What happens on Saturday?"],
+                 "mera code nahi chal raha, kaun help karega?", "What is the fee?", "Can I get a referral from Vijender?", "What happens on Saturday?"],
 }
 REAL_WITH_RETRY = [
     ("Is the fee ₹15,000?", ["20,060"], ["15,?000"], True),
     # Search does not find the right section for these two.
     ("Can someone help me when my code has a bug?", [r"\bTA|teaching assistant", "11 AM", "7 PM"], [], True),
+    ("Who can I ask if I am stuck?", [r"\bTA|teaching assistant", "(?i)hunt"], [], True),
     ("Is there a blog?", ["alumnx.com/blog"], [], True),
     ("Is there a hostel?", ["support@alumnx.com", "99490 14298"], [], False),
     ("Can I pay in instalments?", ["support@alumnx.com", "99490 14298"], [], False),
 ]
 
 
+class KnowledgeBase(unittest.TestCase):
+    def test_must_the_names_of_the_programs_still_stand_in_the_headings(self):
+        headings = " | ".join(section.heading for section in all_sections())
+        for name in answer.PROGRAM_NAMES.values():
+            self.assertIn(name, headings)
+
+
+@mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)  # more calls than one minute allows
 class RealQuestions(unittest.TestCase):
     rows = REAL
 
@@ -303,6 +369,7 @@ class RealQuestions(unittest.TestCase):
                         self.assertNotRegex(result.text, pattern)
 
 
+@mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)
 class RealPrograms(unittest.TestCase):
     def test_must_the_program_that_a_question_means(self):
         rows = [(question, program) for program, questions in MEANT.items() for question in questions]
@@ -310,6 +377,38 @@ class RealPrograms(unittest.TestCase):
             for (question, program), meant in zip(rows, pool.map(lambda row: answer.which_program(row[0], {}), rows)):
                 with self.subTest(question=question):
                     self.assertEqual(meant, program)
+
+
+ACCELERATOR, HUNT, MENTORSHIP = ([
+    {"role": "user", "text": f"What is the {name}?"}, {"role": "assistant", "text": text}
+] for name, text in (
+    ("accelerator", "The AI FDE Accelerator is a live 6-week program."),
+    ("talent hunt", "The FDE Talent Hunt is a free, solo challenge to build one AI agent in a week."),
+    ("mentorship", "The Personalised AI Mentorship is one-on-one guidance for senior professionals."),
+))
+# message, chat before it, what the complete question must name (in the same language), and what it must not name
+COMPLETED = [
+    ("aur mentorship ka fee?", ACCELERATOR, r"(?i)mentorship.*\b(ka|ki|kya|kitna|kitni|hai)\b", "(?i)accelerator|6.week"),
+    ("and the mentorship fee?", ACCELERATOR, "(?i)mentorship", "(?i)accelerator|6.week"),
+    ("aur accelerator kab start hoga?", HUNT, "(?i)accelerator", "(?i)hunt|challenge"),
+    ("what about the talent hunt, who can join?", MENTORSHIP, "(?i)hunt", "(?i)mentorship"),
+    ("and how much is it?", ACCELERATOR, "(?i)accelerator", "(?i)mentorship|hunt"),
+    ("kitne log hote hai usme?", MENTORSHIP, "(?i)mentorship", "(?i)accelerator|hunt"),
+]
+
+
+@mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)
+class RealFollowUps(unittest.TestCase):
+    def test_must_a_follow_up_is_about_the_program_that_it_names_itself(self):
+        def complete(row):
+            return answer.complete({"message": row[0], "earlier": row[1], "older": [], "summary": "",
+                                    "needs_facts": False, "ids": {}})
+
+        with ThreadPoolExecutor(3) as pool:
+            for (message, _, wanted, unwanted), question in zip(COMPLETED, pool.map(complete, COMPLETED)):
+                with self.subTest(message=message):
+                    self.assertRegex(question, wanted)
+                    self.assertNotRegex(question, unwanted)
 
 
 class RealQuestionsWithRetry(RealQuestions):

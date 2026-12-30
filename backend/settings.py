@@ -7,57 +7,40 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
 
-DECISION_MODEL = "gemini-decision-2"
+# One model for every step that reads or writes. The saved vectors only fit this embedding model.
+MODEL = "gemini-3.1-flash-lite"
 EMBEDDING_MODEL = "gemini-embedding-2"
-WRITING_MODEL = "gemini-3.5-flash-lite"
-# Only for the one retry. When a model has reached its daily limit, is overloaded or is too slow, the next takes over.
-# After the last one, the writing model does the retry.
-STRONG_MODELS = ("gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen")
 
-# USD per 1 million tokens, from https://aistudio.google.com/docs/pricing.md.txt
+# USD per 1 million tokens, from https://aistudio.google.com/docs/pricing.md
 # "cached" is the lower price for input that Gemini still remembers from an earlier call.
-# The decision and embedding models have no lower price, so theirs equals the input price.
-# Gemini 3.6 Flash costs half of this until 31 December 2026. We go live after that.
+# The embedding model has no lower price, so its own equals the input price.
 PRICES_CHECKED = "2026-12-30"
 PRICES = {
-    DECISION_MODEL: {"input": Decimal("0.10"), "cached": Decimal("0.10"), "output": Decimal("0")},
+    MODEL: {"input": Decimal("0.25"), "cached": Decimal("0.025"), "output": Decimal("1.50")},
     EMBEDDING_MODEL: {"input": Decimal("0.20"), "cached": Decimal("0.20"), "output": Decimal("0")},
-    WRITING_MODEL: {"input": Decimal("0.30"), "cached": Decimal("0.03"), "output": Decimal("2.50")},
-    "gemini-helium": {"input": Decimal("1.50"), "cached": Decimal("0.075"), "output": Decimal("7.50")},
-    "gemini-4-hydrogen": {"input": Decimal("1.50"), "cached": Decimal("0.075"), "output": Decimal("7.50")},
-    "gemini-3.6-flash": {"input": Decimal("1.50"), "cached": Decimal("0.15"), "output": Decimal("7.50")},
 }
 
 VECTOR_SIZE = 768
 
-# From 12 January 2027 these charge extra to remember input. We rarely repeat it, so we tell them not to.
-CHARGE_FOR_REMEMBERING = {"gemini-helium", "gemini-4-hydrogen"}
+# How much the model thinks before it writes: minimal, low, medium or high. Thinking is billed as output.
+# Only the retry reads the whole Knowledge Base, so only the retry thinks more. On 8 questions, low, medium and high
+# were all right. Medium used at most 749 reply tokens, high up to 1,723.
+THINKING = "minimal"
+RETRY_THINKING = "medium"
 
-# How much a strong model thinks before it writes. Thinking is billed as output, and without this it thinks more.
-STRONG_THINKING = "low"
-# The writing model needs more thinking to read the whole Knowledge Base. With "low" it guessed a salary.
-LAST_RESORT_THINKING = "medium"
+# The limits of our key from Alumnx: 4,096 reply tokens with the thinking, 200 KB a request, 30 requests a minute.
+# We stay a little below the last two. The minute is counted in this process, so run only one backend at a time.
+MAX_REPLY_TOKENS = 4096
+MAX_REQUEST_BYTES = 190_000
+REQUESTS_PER_MINUTE = 28
+# How long a request may wait for its turn. After that the visitor reads that many questions are coming in.
+LONGEST_WAIT_FOR_A_TURN_SECONDS = 30
+LONGEST_WAIT_WHILE_LOADING_SECONDS = 300  # nobody waits while the Knowledge Base is loaded
 
-# How long one try may take, and the waits between tries when Gemini is busy.
-# Together the waits last just over a minute, so a limit per minute has time to reset.
+# How long one try may take, and the waits between tries while the server is busy. Every try counts for the limit
+# per minute, so there are few of them.
 GEMINI_TIME_LIMIT_SECONDS = 60
-GEMINI_WAITS_SECONDS = (2, 4, 8, 16, 32)
-
-# A visitor is waiting, so a strong model gets one try of 25 seconds, and all of them together get 40 seconds.
-# In our tests until 30 December 2026, 28 of their 38 answers came within 25 seconds.
-STRONG_TIME_LIMIT_SECONDS = 25
-ALL_STRONG_TIME_LIMIT_SECONDS = 40
-# The writing model says within 5 seconds that it is overloaded, so trying it a few times is quick.
-LAST_RESORT_WAITS_SECONDS = (2, 4, 8)
-
-# How long we leave a model alone after its daily limit when Gemini does not say when the limit resets.
-DAILY_LIMIT_WAIT_SECONDS = 3600
-
-# Below this confidence in the intent we ask the visitor one short question instead of guessing. In a try with
-# 20 messages, every clear one scored 0.92 or more, also in Hinglish and with spelling mistakes, while the unclear
-# "help" and "python" scored 0.38 and 0.49. 0.7 is the middle of that gap. Measure again after rewording a question
-# in understand.py, because that moves the scores.
-CONFIDENCE_LIMIT = 0.7
+GEMINI_WAITS_SECONDS = (3, 10, 20)
 
 # The guard. 2000 characters are about 350 words. An answer takes some seconds, so nobody needs 20 of them in
 # 10 minutes. An address gets more, because an office or a college can share one.
@@ -68,6 +51,8 @@ MESSAGES_PER_ADDRESS = 60
 
 # Memory: the last messages word by word. A summary covers the older ones.
 RECENT_MESSAGES = 6
+# A very long chat is summarized in parts of this many characters, so that no request gets too large.
+SUMMARY_PART_LENGTH = 15_000
 TITLE_LENGTH = 50
 
 COOKIE_SECONDS = 365 * 24 * 3600

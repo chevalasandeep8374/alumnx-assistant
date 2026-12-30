@@ -1,4 +1,4 @@
-"""Say which settings are filled in, then connect once to the database and once to Gemini.
+"""Say which settings are filled in, then connect once to the database and once to Gemini (about 0.00001 USD).
 
 Run from the project root: backend\\.venv\\Scripts\\python backend\\check_setup.py
 
@@ -17,7 +17,7 @@ import database
 import gemini
 
 ENV_FILE = Path(__file__).with_name(".env")
-NEEDED_NOW = ["DATABASE_URL", "GEMINI_API_KEY", "ALUMNX_MCP_URL", "DASHBOARD_PASSWORD", "APP_ENV"]
+NEEDED_NOW = ["DATABASE_URL", gemini.KEY, gemini.SERVER, "ALUMNX_MCP_URL", "DASHBOARD_PASSWORD", "APP_ENV"]
 NEEDED_LATER = ["LIVE_URL"]
 STEP = "setup check"
 LAST_CALL = """
@@ -48,16 +48,17 @@ def check_database(url):
         return False, f"failed ({type(error).__name__}): {hint}"
 
 
-def check_gemini(api_key):
-    os.environ["GEMINI_API_KEY"] = api_key  # gemini.py reads the key from here, as it will on Render
-    question = {"is_greeting": {"type": "noul", "instructions": "Is this a greeting?"}}
+def check_gemini(key, server):
+    os.environ.update({gemini.KEY: key, gemini.SERVER: server})  # gemini.py reads them from here, as it will on Render
     try:
-        gemini.decide(STEP, "Hello", question)
+        gemini.generate(STEP, "Answer with one word.", "Hello")
         with database.connect() as connection:
             call = connection.execute(LAST_CALL, {"step": STEP}).fetchone()
+    except gemini.BudgetUsedUp:
+        return False, "failed: the key works, but its monthly budget is used up"
     except gemini.GeminiError as error:
         reason = f"HTTP {error.status}" if error.status else "no usable answer"
-        return False, f"failed ({reason}): check GEMINI_API_KEY and your internet"
+        return False, f"failed ({reason}): check {gemini.KEY}, {gemini.SERVER} and your internet"
     except (psycopg.Error, KeyError):
         return False, "answered, but the call was not saved: fix the database, then run create_tables.py"
     model, tokens_in, tokens_out, cost, ms = call
@@ -72,11 +73,14 @@ def run(values):
         print(f"{name}: {'set' if is_set(values, name) else 'missing (needed in step 10)'}")
 
     results = [is_set(values, name) for name in NEEDED_NOW]
-    for label, name, check in (
-        ("Database", "DATABASE_URL", check_database),
-        ("Gemini", "GEMINI_API_KEY", check_gemini),
+    for label, names, check in (
+        ("Database", ["DATABASE_URL"], check_database),
+        ("Gemini", [gemini.KEY, gemini.SERVER], check_gemini),
     ):
-        ok, message = check(values[name].strip()) if is_set(values, name) else (False, f"skipped, {name} is missing")
+        missing = [name for name in names if not is_set(values, name)]
+        ok, message = (
+            (False, f"skipped, {missing[0]} is missing") if missing else check(*(values[name].strip() for name in names))
+        )
         print(f"{label}: {message}")
         results.append(ok)
     return all(results)

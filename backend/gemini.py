@@ -1,41 +1,45 @@
-"""The only file that talks to Gemini.
+"""The only file that talks to Gemini. It uses the key and the server that Alumnx gave us for the Talent Hunt.
 
-Three functions: generate writes, decide labels, embed turns text into numbers for search.
-Every call saves one row in model_calls, also when the reply is useless.
-Every Gemini problem ends as one GeminiError.
+generate writes a text or fills fixed fields, embed turns text into numbers for search, budget asks what is left.
+Every call to a model saves one row in model_calls, also when the reply is useless.
+Every Gemini problem ends as one GeminiError. An Unavailable one also holds the words for the visitor.
 """
 
+import json
 import os
 import random
-import re
+import threading
 import time
-from typing import NamedTuple
+from collections import deque
+from functools import lru_cache
 
-import httpx
+import httpx2
+from google import genai
+from google.genai import errors, types
 
 import database
 from settings import (
-    ALL_STRONG_TIME_LIMIT_SECONDS,
-    CHARGE_FOR_REMEMBERING,
-    DAILY_LIMIT_WAIT_SECONDS,
-    DECISION_MODEL,
     EMBEDDING_MODEL,
     GEMINI_TIME_LIMIT_SECONDS,
     GEMINI_WAITS_SECONDS,
-    LAST_RESORT_THINKING,
-    LAST_RESORT_WAITS_SECONDS,
+    LONGEST_WAIT_FOR_A_TURN_SECONDS,
+    LONGEST_WAIT_WHILE_LOADING_SECONDS,
+    MAX_REPLY_TOKENS,
+    MAX_REQUEST_BYTES,
+    MODEL,
     PRICES,
-    STRONG_MODELS,
-    STRONG_THINKING,
-    STRONG_TIME_LIMIT_SECONDS,
+    REQUESTS_PER_MINUTE,
+    THINKING,
     VECTOR_SIZE,
-    WRITING_MODEL,
 )
 
-API = "https://generativelanguage.googleapis.com/v1beta"
-BUSY = {408, 429, 500, 502, 503, 504}
-DAILY_LIMIT_SIGNS = ("quota_exceeded", "PerDay", "per day")
-RESET = re.compile(r"retry in (?:(\d+)h)?(?:(\d+)m)?(\d+)(?:\.\d+)?s")  # "Please retry in 22h56m9s"
+KEY = "GEMINI_FDE_TALENT_HUNT_KEY"
+SERVER = "GEMINI_BASE_URL"  # without it, the key would go to Google, which does not know it
+BUSY = {408, 500, 502, 503, 504}
+MINUTE = 61  # one second more than a minute, because our clock and theirs differ a little
+
+turns = deque()  # when each request of the last minute was sent, for the whole app
+lock = threading.Lock()
 
 
 class GeminiError(Exception):
@@ -47,86 +51,47 @@ class GeminiError(Exception):
 
 
 class Unavailable(GeminiError):
-    """The model cannot answer now, but another one may: it is overloaded, too slow or at its daily limit.
+    """Gemini cannot answer now, for example with a 502. So nobody knows yet whether the answer exists."""
 
-    Only a daily limit has wait_seconds: the time until it resets.
-    """
-
-    def __init__(self, message, status=None, wait_seconds=0):
-        super().__init__(message, status)
-        self.wait_seconds = wait_seconds
+    for_visitor = "The AI service does not answer at the moment. Please try again in a minute."
 
 
-class Label(NamedTuple):
-    value: str | bool | float
-    confidence: float
+class TooManyRequests(Unavailable):
+    for_visitor = "Many questions are coming in at the moment. Please try again in a minute."
 
 
-def generate(step, instructions, text, schema=None, strong=False, conversation_id=None, message_id=None):
+class BudgetUsedUp(Unavailable):
+    for_visitor = "The monthly budget for AI answers is used up. It starts again on the 1st."
+
+
+def generate(step, instructions, text, schema=None, thinking=THINKING, conversation_id=None, message_id=None):
     """Return text, or an object of the given pydantic class.
 
     Instructions and text travel separately, because the text is data and must not give orders.
-    A strong call takes the first strong model that can answer now. If none can, the writing model does it.
     """
-    body = {
-        "store": False,  # Google otherwise keeps the text for up to 55 days
-        "system_instruction": instructions,
-        "input": text,
-    }
-    if schema:
-        body["response_format"] = {
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": schema.model_json_schema(),
-        }
-
-    def read(reply):
-        if reply["status"] != "completed":
-            raise GeminiError("Gemini did not finish its answer")
-        parts = [part for item in reply["steps"] if item["type"] == "model_output" for part in item["content"]]
-        answer = "".join(part["text"] for part in parts if part["type"] == "text")
-        if not answer.strip():
-            raise GeminiError("Gemini sent an empty answer")
-        return schema.model_validate_json(answer) if schema else answer
-
-    if not strong:
-        body["model"] = WRITING_MODEL
-        return _call(step, WRITING_MODEL, "interactions", body, read, conversation_id, message_id)
-    body["generation_config"] = {"thinking_level": STRONG_THINKING}
-    started = time.perf_counter()
-    used_up = database.models_at_daily_limit()
-    for model in STRONG_MODELS:
-        time_left = ALL_STRONG_TIME_LIMIT_SECONDS - (time.perf_counter() - started)
-        if model in used_up or time_left <= 0:
-            continue
-        remember = {"cache_control": {"mode": "off"}} if model in CHARGE_FOR_REMEMBERING else {}
-        try:
-            return _call(
-                step, model, "interactions", {"model": model, **body, **remember}, read, conversation_id, message_id,
-                waits=(), time_limit=min(STRONG_TIME_LIMIT_SECONDS, time_left),
-            )
-        except Unavailable as problem:
-            if problem.wait_seconds:
-                database.save_daily_limit(model, problem.wait_seconds)
-    body = {"model": WRITING_MODEL, **body, "generation_config": {"thinking_level": LAST_RESORT_THINKING}}
-    return _call(
-        step, WRITING_MODEL, "interactions", body, read, conversation_id, message_id,
-        waits=LAST_RESORT_WAITS_SECONDS, time_limit=STRONG_TIME_LIMIT_SECONDS,
+    fixed_fields = {
+        "response_mime_type": "application/json", "response_json_schema": schema.model_json_schema()
+    } if schema else {}
+    config = types.GenerateContentConfig(
+        system_instruction=instructions,
+        thinking_config=types.ThinkingConfig(thinking_level=thinking),
+        max_output_tokens=MAX_REPLY_TOKENS,
+        **fixed_fields,
     )
+    if len(json.dumps([instructions, text])) > MAX_REQUEST_BYTES:
+        raise GeminiError("The request is too large")
 
-
-def decide(step, text, questions, conversation_id=None, message_id=None):
-    """Ask several questions about one text. Return a Label for each question name.
-
-    Questions use the format of the Decisions API. The value is True or False for a yes/no
-    question ("noul"), the option for a "choice", and the number for a "score".
-    """
+    def send(client):
+        return client.models.generate_content(model=MODEL, contents=text, config=config)
 
     def read(reply):
-        return {name: _label(question, reply["answers"][name]) for name, question in questions.items()}
+        if reply.candidates[0].finish_reason != types.FinishReason.STOP:
+            raise GeminiError("Gemini did not finish its answer")
+        if not (reply.text or "").strip():
+            raise GeminiError("Gemini sent an empty answer")
+        return schema.model_validate_json(reply.text) if schema else reply.text
 
-    body = {"model": DECISION_MODEL, "input": text, "questions": questions}
-    return _call(step, DECISION_MODEL, "decisions", body, read, conversation_id, message_id)
+    return _call(step, MODEL, send, read, conversation_id, message_id, LONGEST_WAIT_FOR_A_TURN_SECONDS)
 
 
 def embed(step, text, document_title=None, conversation_id=None, message_id=None):
@@ -135,16 +100,34 @@ def embed(step, text, document_title=None, conversation_id=None, message_id=None
         prompt = f"task: search result | query: {text}"
     else:
         prompt = f"title: {document_title or 'none'} | text: {text}"
+    config = types.EmbedContentConfig(output_dimensionality=VECTOR_SIZE)
+
+    def send(client):
+        return client.models.embed_content(model=EMBEDDING_MODEL, contents=prompt, config=config)
 
     def read(reply):
-        numbers = reply["embedding"]["values"]
+        numbers = reply.embeddings[0].values
         if len(numbers) != VECTOR_SIZE:
             raise GeminiError(f"Gemini sent {len(numbers)} numbers instead of {VECTOR_SIZE}")
         return numbers
 
-    body = {"content": {"parts": [{"text": prompt}]}, "output_dimensionality": VECTOR_SIZE}
-    path = f"models/{EMBEDDING_MODEL}:embedContent"
-    return _call(step, EMBEDDING_MODEL, path, body, read, conversation_id, message_id)
+    patience = LONGEST_WAIT_FOR_A_TURN_SECONDS if document_title is None else LONGEST_WAIT_WHILE_LOADING_SECONDS
+    return _call(step, EMBEDDING_MODEL, send, read, conversation_id, message_id, patience)
+
+
+def budget():
+    """Return what Alumnx says about our budget this month. It costs nothing."""
+    key, server = _settings()
+    try:
+        reply = httpx2.get(
+            f"{server.rstrip('/')}/v1/usage", headers={"Authorization": f"Bearer {key}"},
+            timeout=GEMINI_TIME_LIMIT_SECONDS,
+        )
+        if reply.status_code != 200:
+            raise GeminiError(f"The server refused with HTTP {reply.status_code}", reply.status_code)
+        return reply.json()
+    except (httpx2.HTTPError, ValueError) as error:
+        raise GeminiError(f"The server gave no usable answer ({type(error).__name__})") from None
 
 
 def cost_usd(model, input_tokens, cached_tokens, output_tokens):
@@ -158,24 +141,12 @@ def cost_usd(model, input_tokens, cached_tokens, output_tokens):
     return total / 1_000_000
 
 
-def _label(question, answer):
-    value = answer[question["type"]]
-    if question["type"] == "noul":
-        value = value >= 0.5
-    elif question["type"] == "choice" and value not in question["criteria"]:
-        raise GeminiError("Gemini chose an option that does not exist")
-    return Label(value, float(answer["confidence"]))
-
-
-def _call(
-    step, model, path, body, read, conversation_id, message_id,
-    waits=GEMINI_WAITS_SECONDS, time_limit=GEMINI_TIME_LIMIT_SECONDS,
-):
+def _call(step, model, send, read, conversation_id, message_id, patience):
     """Send one request, read the reply, and save the row whatever happens."""
     started = time.perf_counter()
-    reply = {}
+    reply = None
     try:
-        reply = _send(path, body, waits, time_limit)
+        reply = _send(send, patience)
         return read(reply)
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):
         # "from None" drops the original error, which can quote the visitor's text.
@@ -195,51 +166,72 @@ def _call(
         })
 
 
-def _send(path, body, waits, time_limit):
-    """Return the reply as a dictionary. Wait and try again while Gemini is busy."""
-    for wait in (*waits, None):
+def _send(send, patience):
+    """Return the reply. Wait and try again while the server is busy or the connection breaks."""
+    for wait in (*GEMINI_WAITS_SECONDS, None):
+        client = _client(*_settings())
+        _wait_for_a_turn(patience)
         try:
-            reply = httpx.post(
-                f"{API}/{path}",
-                headers={"x-goog-api-key": os.environ.get("GEMINI_API_KEY", "")},
-                json=body,
-                timeout=time_limit,
-            )
-        except httpx.TimeoutException:
-            raise Unavailable("Gemini took too long") from None
-        except httpx.HTTPError:
-            raise Unavailable("Gemini could not be reached") from None
-        if reply.status_code == 200:
-            return dict(reply.json())
-        if _is_daily_limit(reply):
-            raise Unavailable("Gemini's daily limit is reached", 429, _seconds_until_reset(reply))
-        if reply.status_code not in BUSY:
-            raise GeminiError(f"Gemini refused with HTTP {reply.status_code}", reply.status_code)
-        if wait is None:
-            raise Unavailable(f"Gemini is too busy, HTTP {reply.status_code}", reply.status_code)
+            return send(client)
+        except errors.APIError as error:
+            problem = _problem(error)
+        except httpx2.TimeoutException:
+            problem, wait = Unavailable("Gemini took too long"), None  # the visitor has waited long enough
+        except httpx2.HTTPError as error:
+            problem = Unavailable(f"Gemini could not be reached, {type(error).__name__}")
+        # Raised out here, so that it does not carry the original error, which can quote private text.
+        if wait is None or not isinstance(problem, Unavailable) or isinstance(problem, BudgetUsedUp):
+            raise problem
         time.sleep(wait + random.random())  # the random part stops many visitors from returning at once
 
 
-def _is_daily_limit(reply):
-    """A limit per minute also sends 429, but there waiting helps."""
-    return reply.status_code == 429 and any(sign in reply.text for sign in DAILY_LIMIT_SIGNS)
+def _problem(error):
+    """Translate an error of the server. Both of its limits send 429, and only the text tells which one it is."""
+    if error.code == 429:
+        used_up = "budget" in str(error.details).lower()
+        return BudgetUsedUp("The monthly budget is used up", 429) if used_up else TooManyRequests("Too many requests", 429)
+    if error.code in BUSY:
+        return Unavailable(f"Gemini is busy, HTTP {error.code}", error.code)
+    return GeminiError(f"Gemini refused with HTTP {error.code}", error.code)
 
 
-def _seconds_until_reset(reply):
-    found = RESET.search(reply.text)
-    if not found:
-        return DAILY_LIMIT_WAIT_SECONDS
-    hours, minutes, seconds = (int(part or 0) for part in found.groups())
-    return hours * 3600 + minutes * 60 + seconds + 1
+def _wait_for_a_turn(patience):
+    """Alumnx allows 30 requests a minute. Every request of the whole app passes here, so we stay below that."""
+    started = time.monotonic()
+    while True:
+        with lock:
+            now = time.monotonic()
+            while turns and turns[0] <= now - MINUTE:
+                turns.popleft()
+            if len(turns) < REQUESTS_PER_MINUTE:
+                turns.append(now)
+                return
+            wait = turns[0] + MINUTE - now
+        if now + wait - started > patience:
+            raise TooManyRequests("Too many requests, so this one was not sent")
+        time.sleep(wait)
+
+
+def _settings():
+    key, server = (os.environ.get(name, "").strip() for name in (KEY, SERVER))
+    if not (key and server):
+        raise GeminiError(f"{KEY} or {SERVER} is missing in backend/.env")
+    return key, server
+
+
+@lru_cache(maxsize=1)
+def _client(key, server):
+    """One client for all calls. Without retry options it sends every request only once, so only we decide to wait."""
+    return genai.Client(
+        api_key=key, http_options=types.HttpOptions(base_url=server, timeout=GEMINI_TIME_LIMIT_SECONDS * 1000)
+    )
 
 
 def _tokens(reply):
-    """Return input, cached and output tokens, or zeros when the reply does not say."""
-    usage = reply.get("usage") or reply.get("usageMetadata")
-    if not isinstance(usage, dict):
-        return 0, 0, 0
+    """Return input, cached and output tokens, or zeros when the reply does not say. Thinking counts as output."""
+    usage = getattr(reply, "usage_metadata", None)
     return (
-        usage.get("total_input_tokens") or usage.get("promptTokenCount") or 0,
-        usage.get("total_cached_tokens") or 0,
-        (usage.get("total_output_tokens") or 0) + (usage.get("total_thought_tokens") or 0),
+        getattr(usage, "prompt_token_count", None) or 0,
+        getattr(usage, "cached_content_token_count", None) or 0,
+        (getattr(usage, "candidates_token_count", None) or 0) + (getattr(usage, "thoughts_token_count", None) or 0),
     )

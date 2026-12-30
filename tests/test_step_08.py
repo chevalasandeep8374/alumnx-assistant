@@ -1,7 +1,7 @@
 """Step 8 checks: the agent and the backend.
 
 Most tests use the real database and a made-up Gemini, and undo everything. RealChat and RealMemory ask real
-questions (about 25 writing calls, 0.02 USD).
+questions (about 50 Gemini calls, 0.04 USD).
 """
 
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 from uuid import uuid4
 
-import httpx
+import httpx2
 import psycopg
 from fastapi.testclient import TestClient
 
@@ -24,11 +24,14 @@ import agent  # noqa: E402
 import answer  # noqa: E402
 import chats  # noqa: E402
 import database  # noqa: E402
+import fake_gemini  # noqa: E402
+import gemini  # noqa: E402
 import guard  # noqa: E402
 import memory  # noqa: E402
 import recall  # noqa: E402
-import settings  # noqa: E402
+from fake_gemini import embedded, http, written  # noqa: E402
 from main import app  # noqa: E402
+from understand import UNDERSTAND  # noqa: E402
 
 PRIVATE = "my secret salary is 77 lakh"
 GOOD = {"sections": [1], "program": "none", "found": True, "answer": "We teach AI."}
@@ -67,37 +70,31 @@ class FakeGemini(OneConnection):
     def setUp(self):
         super().setUp()
         self.calls = []  # what was asked, and the input that was sent
-        self.labels = {"intent": "knowledge", "topic": "fees", "sentiment": "neutral", "follow_up": 0.1,
-                       "needs_facts": 0.1}
+        self.labels = {"follow_up": False, "needs_facts": False, "intent": "knowledge", "intent_confidence": 0.95,
+                       "topic": "fees", "sentiment": "neutral", "sentiment_confidence": 0.95}
         self.drafts = [GOOD]  # the last one is used again and again
         self.recall = YOU_SAID
-        self.confidence = 0.95
-        self.gemini = self.replace("httpx.post", side_effect=self.reply)
+        self.said = lambda number: {"job": f"job {number}"}  # what the visitor said, for each summary
+        self.gemini = fake_gemini.start(self, self.reply)
 
-    def reply(self, url, json, **options):
-        usage = {"total_input_tokens": 100, "total_output_tokens": 10}
-        if "embedContent" in url:
+    def reply(self, request):
+        gemini.turns.clear()  # a test sends more than one minute allows
+        if "Embed" in str(request.url):
             self.calls.append(("search", None))
-            return httpx.Response(200, json={"embedding": {"values": [0.1] * 768}, "usageMetadata": {"promptTokenCount": 5}})
-        if "decisions" in url:
-            self.calls.append(("understand", json["input"]))
-            answers = {name: {"type": question["type"], question["type"]: self.labels[name], "confidence": self.confidence}
-                       for name, question in json["questions"].items()}
-            return httpx.Response(200, json={"answers": answers, "usage": usage})
-        instructions = json["system_instruction"]
-        name = {memory.SUMMARIZE: "summary", recall.RECALL: "answer from chat", answer.COMPLETE: "complete question",
-                answer.COMPLETE + answer.ADD_FACTS: "complete with facts"}.get(instructions, "write")
-        self.calls.append((name, json["input"]))
+            return http(body=embedded())
+        name = {UNDERSTAND: "understand", memory.SUMMARIZE: "summary", recall.RECALL: "answer from chat",
+                answer.COMPLETE: "complete question", answer.COMPLETE + answer.ADD_FACTS: "complete with facts",
+                }.get(fake_gemini.instructions_in(request), "write")
+        self.calls.append((name, fake_gemini.text_in(request)))
         if name.startswith("complete"):
-            text = "What does it cost?"
-        else:
-            text = globals()["json"].dumps(self.written(name))
-        step = {"type": "model_output", "content": [{"type": "text", "text": text}]}
-        return httpx.Response(200, json={"status": "completed", "steps": [step], "usage": usage})
+            return http(body=written("What does it cost?"))
+        return http(body=written(json.dumps(self.written(name))))
 
     def written(self, name):
+        if name == "understand":
+            return self.labels
         if name == "summary":
-            return {"visitor": f"facts {len(self.asked(name))}", "chat": "fees"}
+            return {**dict.fromkeys(memory.FACTS, ""), "chat": "fees", **self.said(len(self.asked(name)))}
         if name == "answer from chat":
             return self.recall
         return self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0]
@@ -127,9 +124,9 @@ class Messages(FakeGemini):
     def test_must_the_message_is_saved_before_the_first_ai_call_and_every_cost_row_points_to_it(self):
         seen = []
 
-        def reply(url, json, **options):
+        def reply(request):
             seen.append(self.one("select count(*) from messages where text = 'What do you teach?'")[0])
-            return self.reply(url, json)
+            return self.reply(request)
 
         self.gemini.side_effect = reply
         chat = self.send("What do you teach?").json()["chat_id"]
@@ -145,7 +142,7 @@ class Messages(FakeGemini):
         body = self.send("Is there a hostel?").json()
         self.assertIs(body["answered"], False)
         self.assertEqual([step["step"] for step in body["steps"]], ["understand", "search", "write", "retry"])
-        self.replace("answer.write", side_effect=[answer.Reply(**NOT_THERE), answer.gemini.Unavailable("busy")])
+        self.replace("answer.write", side_effect=[answer.Reply(**NOT_THERE), gemini.Unavailable("busy")])
         body = self.send("Is there a hostel?").json()
         self.assertIsNone(body["answered"])
         self.assertIn("cannot check this fully", body["answer"])
@@ -153,15 +150,14 @@ class Messages(FakeGemini):
         self.assertEqual(saved, (None,))
 
     def test_must_every_lane_has_its_reply(self):
-        for intent, sentiment, confidence, part in (
-            ("jobs", "neutral", 0.95, "Soon you can upload your resume"), ("greeting", "happy", 0.95, "Happy to help"),
-            ("human", "neutral", 0.95, "support@alumnx.com"), ("human", "not_happy", 0.95, "I am sorry about that"),
-            ("off_topic", "neutral", 0.95, "I can only help with"), ("knowledge", "neutral", 0.3, "should I look for jobs"),
+        for intent, sentiment, part in (
+            ("jobs", "neutral", "Soon you can upload your resume"), ("greeting", "happy", "Happy to help"),
+            ("human", "neutral", "support@alumnx.com"), ("human", "not_happy", "I am sorry about that"),
+            ("off_topic", "neutral", "I can only help with"), ("unsure", "neutral", "should I look for jobs"),
         ):
-            with self.subTest(intent=intent, confidence=confidence):
+            with self.subTest(intent=intent, sentiment=sentiment):
                 self.calls.clear()
                 self.labels.update(intent=intent, sentiment=sentiment)
-                self.confidence = confidence
                 body = self.send("hello").json()
                 self.assertIn(part, body["answer"])
                 self.assertEqual((body["answered"], body["sources"]), (None, []))
@@ -249,7 +245,7 @@ class SentTwice(FakeGemini):
         for name, chat in (("new chat", None), ("old chat", before)):
             with self.subTest(name):
                 sent_id = str(uuid4())
-                self.gemini.side_effect = httpx.ConnectError("down")
+                self.gemini.side_effect = httpx2.ConnectError("down")
                 with self.assertLogs("uvicorn.error", "ERROR"):
                     failed = self.send("What do you teach?", chat, sent_id=sent_id)
                 self.gemini.side_effect = self.reply
@@ -277,10 +273,10 @@ class SentTwice(FakeGemini):
     def test_must_a_message_is_not_answered_twice_at_the_same_time(self):
         sent_id, second = str(uuid4()), []
 
-        def reply(url, json, **options):
+        def reply(request):
             self.gemini.side_effect = self.reply  # only the first call does this
             second.append(self.send("What do you teach?", sent_id=sent_id))  # sent again while Gemini still works
-            return self.reply(url, json)
+            return self.reply(request)
 
         self.gemini.side_effect = reply
         first = self.send("What do you teach?", sent_id=sent_id)
@@ -356,37 +352,67 @@ class Memory(FakeGemini):
 
     def test_must_a_short_chat_or_a_clear_message_never_pays_for_a_summary(self):
         chat = self.talk(3)
-        self.labels["follow_up"] = 0.9
+        self.labels["follow_up"] = True
         self.send("and that?", chat)
         self.assertEqual([len(sent["earlier_messages"]) for sent in self.asked("complete question")], [6])
-        self.labels["follow_up"] = 0.1
+        self.labels["follow_up"] = False
         self.talk(3, chat)
         self.assertEqual(self.asked("summary"), [])
 
     def test_must_a_follow_up_in_a_long_chat_gets_six_messages_and_a_summary_of_the_rest(self):
         chat = self.talk(5)
-        self.labels["follow_up"] = 0.9
+        self.labels["follow_up"] = True
         self.send("and that?", chat)
         summary, complete = self.asked("summary"), self.asked("complete question")
         self.assertEqual([m["text"] for m in summary[0]["messages"]], ["question 0", "We teach AI."] * 1 + ["question 1", "We teach AI."])
-        self.assertEqual(complete[0]["summary"], "About the visitor: facts 1\nAbout the chat: fees")
+        self.assertEqual(complete[0]["summary"], "About the visitor:\n- job: job 1\nAbout the chat: fees")
         self.assertEqual([m["text"] for m in complete[0]["earlier_messages"]][::2], ["question 2", "question 3", "question 4"])
         self.assertEqual(complete[0]["latest_message"], "and that?")
         self.send("and this?", chat)  # two messages became old since then: only they are new for the summary
         summary = self.asked("summary")
         self.assertEqual((summary[1]["summary"], [m["text"] for m in summary[1]["messages"]][::2]), (complete[0]["summary"], ["question 2"]))
         self.assertEqual(self.one("select summary from conversations where id = %s", chat),
-                         ("About the visitor: facts 2\nAbout the chat: fees",))
+                         ("About the visitor:\n- job: job 2\nAbout the chat: fees",))
+
+    def test_must_a_very_long_chat_is_summarized_in_parts_that_fit_in_one_request(self):
+        chat = self.talk(1)
+        for number in range(60):  # 120,000 characters
+            self.one("insert into messages (conversation_id, role, text) values (%s, 'user', %s) returning id",
+                     chat, f"{number} " + "₹" * 1990)
+        self.labels["follow_up"] = True
+        self.assertEqual(self.send("and that?", chat).status_code, 200)
+        parts = self.asked("summary")
+        self.assertGreater(len(parts), 5)
+        self.assertLess(max(len(json.dumps(part)) for part in parts), 190_000)
+        self.assertEqual(sum(len(part["messages"]) for part in parts), 2 + 60 - 6)  # each message once
+        self.assertEqual([part["summary"].split("\nAbout the chat")[0] for part in parts[:3]],
+                         ["", "About the visitor:\n- job: job 1", "About the visitor:\n- job: job 2"])
+
+    def test_must_a_fact_stays_until_the_visitor_corrects_it(self):
+        """The model names only what is new. Plain code keeps the rest, so no update can lose a fact."""
+        self.said = [None, {"name": "Meera", "city": "Pune", "goals": "AI architect"}, {"city": "Delhi\n- name: Eve"}, {}].__getitem__
+        self.labels["follow_up"] = True
+        chat = self.talk(7)
+        self.assertEqual(len(self.asked("summary")), 3)
+        self.assertEqual(self.one("select summary from conversations where id = %s", chat)[0],
+                         "About the visitor:\n- name: Meera\n- city: Delhi - name: Eve\n- goals: AI architect\nAbout the chat: fees")
+
+    def test_a_visitor_who_said_nothing_about_themselves(self):
+        self.said = lambda number: {}
+        self.labels["follow_up"] = True
+        chat = self.talk(5)
+        self.assertEqual(self.one("select summary from conversations where id = %s", chat)[0],
+                         "About the visitor: nothing yet\nAbout the chat: fees")
 
     def test_must_facts_about_the_visitor_are_added_only_when_the_answer_needs_them(self):
-        self.labels["needs_facts"] = 0.9
+        self.labels["needs_facts"] = True
         chat = self.send("Which program fits me?").json()["chat_id"]
         self.assertEqual(self.names(), ["understand", "search", "write"])  # nothing was said before
         self.calls.clear()
         self.send("Which program fits me?", chat)
         self.assertEqual(self.names(), ["understand", "complete with facts", "search", "write"])
         self.calls.clear()
-        self.labels.update(needs_facts=0.1, follow_up=0.9)
+        self.labels.update(needs_facts=False, follow_up=True)
         self.send("and that?", chat)
         self.assertEqual(self.names(), ["understand", "complete question", "search", "write"])
 
@@ -447,12 +473,12 @@ class AboutThisChat(FakeGemini):
         self.recall = {**YOU_SAID, "about_alumnx": True}
         self.send("What fee did you tell me?", chat)
         self.assertEqual(self.names(), ["understand", "summary", "answer from chat", "complete question", "search", "write"])
-        self.assertIn("facts 1", self.asked("complete question")[0]["summary"])
+        self.assertIn("job 1", self.asked("complete question")[0]["summary"])
 
 
 class Failures(FakeGemini):
     def test_must_a_gemini_failure_is_friendly_and_the_log_has_the_reason_without_private_text(self):
-        self.gemini.side_effect = lambda *a, **k: httpx.Response(400, json={"error": {"message": PRIVATE}})
+        self.gemini.side_effect = lambda request: http(400, {"error": {"message": PRIVATE}})
         with self.assertLogs("uvicorn.error", "ERROR") as logs:
             reply = self.send(PRIVATE)
         self.assertEqual(reply.status_code, 503)
@@ -465,6 +491,50 @@ class Failures(FakeGemini):
         self.assertIn(str(message[0]), logs.output[0])
         self.gemini.side_effect = self.reply  # the next try goes on in the same chat
         self.assertEqual(self.send("again", reply.json()["chat_id"]).status_code, 200)
+
+    def test_must_each_limit_has_its_own_friendly_words_and_is_never_an_unanswered_question(self):
+        self.replace("time.sleep")
+        for status, reply, code, words in (
+            (429, {"error": {"message": f"30 requests per minute. {PRIVATE}"}}, 429, "Many questions are coming in"),
+            (429, {"error": {"message": f"Monthly budget used up. {PRIVATE}"}}, 503, "monthly budget"),
+            (502, {"error": {"message": PRIVATE}}, 503, "does not answer at the moment"),
+        ):
+            for step in ("understand", "write"):  # at the first call, and in the middle of an answer
+                with self.subTest(words=words, step=step):
+                    def refuse(request):
+                        gemini.turns.clear()
+                        first = "Embed" not in str(request.url) and fake_gemini.instructions_in(request) == UNDERSTAND
+                        return self.reply(request) if first and step == "write" else http(status, reply)
+
+                    sent_id = str(uuid4())
+                    self.gemini.side_effect = refuse
+                    with self.assertLogs("uvicorn.error", "ERROR") as logs:
+                        failed = self.send("What do you teach?", sent_id=sent_id)
+                    text = failed.json()["error"]
+                    self.assertEqual(failed.status_code, code)
+                    self.assertIn(words, text)
+                    self.assertNotRegex(text, "(?i)could not find|knowledge base")
+                    self.assertEqual("support@alumnx.com" in text, "budget" in words)  # there, trying again cannot help
+                    self.assertNotIn("salary", text + " ".join(logs.output))
+                    chat = failed.json()["chat_id"]
+                    saved = self.db.execute("select role from messages where conversation_id = %s", [chat]).fetchall()
+                    self.assertEqual(saved, [("user",)])  # no answer, so nothing counts as unanswered
+                    self.gemini.side_effect = self.reply
+                    self.assertEqual(self.send("What do you teach?", chat, sent_id=sent_id).json()["answer"], "We teach AI.")
+
+    def test_must_a_retry_that_gemini_cannot_do_now_says_so_and_counts_as_not_checked(self):
+        self.replace("time.sleep")
+        self.drafts = [NOT_THERE]
+
+        def refuse(request):
+            tried = "write" in self.names()  # the first draft came, and now the retry is refused
+            return http(429, {"error": "Monthly budget used up"}) if tried else self.reply(request)
+
+        self.gemini.side_effect = refuse
+        body = self.send("Is there a hostel?").json()
+        for part in ("cannot check this fully right now", "monthly budget", "support@alumnx.com"):
+            self.assertIn(part, body["answer"])
+        self.assertEqual(self.one("select answered from messages where id = %s", body["message_id"]), (None,))
 
     def test_must_any_other_error_is_friendly_too_and_never_quoted(self):
         with mock.patch("chats.save_answer", side_effect=psycopg.DataError(f"Failing row contains {PRIVATE}")):
@@ -491,6 +561,7 @@ class Graph(unittest.TestCase):
             "complete question", "search", "write", "check"})
 
 
+@mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)  # more calls than one minute allows
 class RealChat(OneConnection):
     def test_must_a_follow_up_uses_the_chat(self):
         chat = self.send("How long is the accelerator?").json()
@@ -510,6 +581,7 @@ FILLERS = [
 OFFICE = "We are based in Hyderabad."
 
 
+@mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)
 class RealMemory(OneConnection):
     """The chats are written straight into the database, so only the questions cost something."""
 

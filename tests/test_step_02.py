@@ -10,23 +10,25 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import httpx
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 import check_setup  # noqa: E402
+import fake_gemini  # noqa: E402
 
-NAMES = ["DATABASE_URL", "GEMINI_API_KEY", "ALUMNX_MCP_URL", "DASHBOARD_PASSWORD", "APP_ENV", "LIVE_URL"]
+NAMES = ["DATABASE_URL", "GEMINI_FDE_TALENT_HUNT_KEY", "GEMINI_BASE_URL", "ALUMNX_MCP_URL", "DASHBOARD_PASSWORD",
+         "APP_ENV", "LIVE_URL"]
+ALUMNX_SERVER = "https://fde-talent-hunt-geminikeys.onrender.com"  # public, from their page on GitHub
 FAKE = {
     "DATABASE_URL": "postgresql://fakeuser:fakedbpass@127.0.0.1:1/fakedb",
-    "GEMINI_API_KEY": "fakekey\nfakekeyline2",
+    "GEMINI_FDE_TALENT_HUNT_KEY": "fakekey\nfakekeyline2",
+    "GEMINI_BASE_URL": "https://fakeserver.invalid",
     "ALUMNX_MCP_URL": "https://example.invalid/fakemcp",
     "DASHBOARD_PASSWORD": "fakedashpass",
     "APP_ENV": "fakeenv",
     "LIVE_URL": "",
 }
-PIECES = ["fakeuser", "fakedbpass", "127.0.0.1", "fakedb", "fakekey", "fakemcp", "fakedashpass", "fakeenv"]
+PIECES = ["fakeuser", "fakedbpass", "127.0.0.1", "fakedb", "fakekey", "fakeserver", "fakemcp", "fakedashpass", "fakeenv"]
 
 
 class FakeDatabase:
@@ -61,7 +63,7 @@ class Step02(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def test_example_has_six_commented_empty_names(self):
+    def test_example_has_seven_commented_empty_names(self):
         text = (ROOT / "backend" / ".env.example").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"(?m)^#.*\n([A-Z_]+)=$", text), NAMES)
         self.assertEqual(re.findall(r"(?m)^[A-Z_]+=.+$", text), [])
@@ -86,7 +88,8 @@ class Step02(unittest.TestCase):
         self.assertNotIn("fakedbpass", text)
 
     def test_empty_file_says_missing_and_connects_to_nothing(self):
-        with mock.patch("psycopg.connect") as database, mock.patch("httpx.post") as web:
+        web = fake_gemini.start(self)
+        with mock.patch("psycopg.connect") as database:
             ok, text = report({})
         self.assertFalse(ok)
         for name in NAMES:
@@ -95,23 +98,17 @@ class Step02(unittest.TestCase):
         web.assert_not_called()
 
     def test_success_when_both_connect(self):
-        answer = httpx.Response(
-            200,
-            json={
-                "answers": {"is_greeting": {"type": "noul", "noul": 0.99, "confidence": 0.99}},
-                "usage": {"total_input_tokens": 100, "total_output_tokens": 0},
-            },
-            request=httpx.Request("POST", "https://example.invalid"),
-        )
-        with mock.patch("psycopg.connect"), mock.patch("httpx.post", return_value=answer):
-            ok, text = report(FAKE)
+        fake_gemini.start(self, lambda request: fake_gemini.http(body=fake_gemini.written("Hi", candidatesTokenCount=2)))
+        with mock.patch("psycopg.connect"):
+            ok, text = report({**FAKE, "GEMINI_FDE_TALENT_HUNT_KEY": "fakekey"})
         self.assertTrue(ok)
         self.assertIn("Database: connected", text)
         self.assertIn("Gemini: connected", text)
-        self.assertIn("100 tokens in, 0 out, $0.00001000", text)
+        self.assertIn("1000 tokens in, 2 out, $0.00025300", text)
 
     def test_must_rejected_key_fails_and_is_not_shown(self):
-        ok, text = report({"GEMINI_API_KEY": "fakekey"})
+        """One request to the real server, with a made-up key."""
+        ok, text = report({"GEMINI_FDE_TALENT_HUNT_KEY": "fakekey", "GEMINI_BASE_URL": ALUMNX_SERVER})
         self.assertFalse(ok)
         self.assertRegex(text, r"Gemini: failed \(HTTP 4\d\d\)")
         self.assertNotIn("fakekey", text)

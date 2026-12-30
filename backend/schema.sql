@@ -1,4 +1,4 @@
--- All tables. Safe to run twice: it only creates what is missing and never deletes data.
+-- All tables. Safe to run twice: it only creates what is missing and never deletes a visitor's data.
 -- To change a table that already exists, add an "alter table" at the end.
 
 create extension if not exists vector with schema extensions;
@@ -97,12 +97,6 @@ create table if not exists model_calls (
 create index if not exists model_calls_by_conversation on model_calls (conversation_id);
 create index if not exists model_calls_by_message on model_calls (message_id);
 
--- Gemini models that refuse calls until their daily limit resets.
-create table if not exists daily_limits (
-    model text primary key,
-    resets_at timestamptz not null
-);
-
 -- One human row and one ai row per answer. Only the ai is unsure, so only the ai has a confidence.
 create table if not exists feedback (
     id bigint generated always as identity primary key,
@@ -126,7 +120,6 @@ alter table job_needs enable row level security;
 alter table job_matches enable row level security;
 alter table model_calls enable row level security;
 alter table feedback enable row level security;
-alter table daily_limits enable row level security;
 
 -- The id of the last message that the summary covers.
 alter table conversations add column if not exists summarized_until bigint not null default 0;
@@ -135,3 +128,6 @@ alter table conversations add column if not exists summarized_until bigint not n
 -- "unique" means: the same message is never saved twice and never answered twice, whatever the code does.
 alter table messages add column if not exists sent_id uuid unique;
 alter table messages add column if not exists answer_to bigint unique references messages on delete cascade;
+
+-- It only remembered the daily limits of the backup models, which are gone.
+drop table if exists daily_limits;

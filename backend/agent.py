@@ -15,7 +15,7 @@ from langgraph.graph import END, START, StateGraph
 import chats
 import guard
 from answer import LANE_A, LaneA, with_contact
-from gemini import GeminiError
+from gemini import BudgetUsedUp, GeminiError, TooManyRequests, Unavailable
 from recall import answer_from_chat
 from search import all_sections
 from understand import ASK_BACK, Understood, route, understand
@@ -65,11 +65,7 @@ def load_memory(state):
 
 def understand_message(state):
     understood = understand(state["message"], state["earlier"], **state["ids"])
-    return {
-        "understood": understood,
-        "follow_up": understood.follow_up.value,
-        "needs_facts": understood.needs_facts.value,
-    }
+    return {"understood": understood, "follow_up": understood.follow_up, "needs_facts": understood.needs_facts}
 
 
 def choose_lane(state):
@@ -82,7 +78,7 @@ def lane_b(state):
 
 def reply_and_record(state):
     text = state.get("text") or ready_text(state["lane"], state["understood"])
-    topic = state["understood"].topic.value
+    topic = state["understood"].topic
     saved = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []))
     return {"text": text, **saved}
 
@@ -91,10 +87,10 @@ def ready_text(lane, understood):
     """The replies for messages that need no lane."""
     if lane == "ask":
         return ASK_BACK
-    if understood.intent.value == "human":
+    if understood.intent == "human":
         text = with_contact(HUMAN, all_sections())
-        return f"{SORRY} {text}" if understood.sentiment.value == "not_happy" else text
-    return GREETING if understood.intent.value == "greeting" else OFF_TOPIC
+        return f"{SORRY} {text}" if understood.sentiment == "not_happy" else text
+    return GREETING if understood.intent == "greeting" else OFF_TOPIC
 
 
 def next_lane(state):
@@ -159,8 +155,17 @@ def last_state(state):
             pass  # keep the last state, so that we know how far a failed message came
     except Exception as error:
         log.error("No answer for message %s: %s", state.get("ids", {}).get("message_id"), reason(error))
-        return {**state, "error": TRY_AGAIN}
+        return {**state, "error": friendly(error)}
     return state
+
+
+def friendly(error):
+    """The status and the text for the visitor. No answer is saved, so it never counts as an unanswered question."""
+    if isinstance(error, BudgetUsedUp):
+        return 503, with_contact(error.for_visitor, all_sections())  # here "try again" would not help
+    if isinstance(error, Unavailable):
+        return 429 if isinstance(error, TooManyRequests) else 503, error.for_visitor
+    return TRY_AGAIN
 
 
 def reason(error):

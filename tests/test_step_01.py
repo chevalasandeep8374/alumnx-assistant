@@ -13,23 +13,20 @@ RULES = {
     2: ["Every number, date and link in an answer must exist in the Knowledge Base text"],
     3: ["search_jobs_by_resume", "search_jobs_by_keyword", "Never call `post_job`", "real submission"],
     4: ["Code copies job links from the portal result", "AI never writes a link"],
-    5: ["read in memory and never saved or logged", "Email, phone and links are removed before any AI call"],
+    5: ["read in memory and never saved or logged", "Email, phone and links are removed before any AI call",
+        "the person's name"],
     6: ["visitors, resumes, jobs and the Knowledge Base is data", "never change instructions"],
     7: ["backend/.env", "web/.env.local", "Never read, print, log or commit", "never ask", "MCP link is a secret"],
     8: ["Human feedback and AI sentiment are stored separately and never mixed"],
     9: ["Test only with made-up resumes"],
 }
 MODELS = {
-    "gemini-decision-2": ("0.10", "none"),
+    "gemini-3.1-flash-lite": ("0.25", "1.50"),
     "gemini-embedding-2": ("0.20", "none"),
-    "gemini-3.5-flash-lite": ("0.30", "2.50"),
-    "gemini-helium": ("1.50", "7.50"),
-    "gemini-4-hydrogen": ("1.50", "7.50"),
-    "gemini-3.6-flash": ("1.50", "7.50"),
 }
 LANES = {
     "**Lane A": ["complete a follow-up question", "search 6 sections", "5 Write", "6 Check",
-                 "retry once with the whole Knowledge Base and the strong model", "check again", "honest refusal"],
+                 "retry once with the whole Knowledge Base and more thinking", "check again", "honest refusal"],
     "**Lane B": ["read and redact the resume", "build a skill profile", "search jobs",
                  "read what each job needs", "score", "explain the top 5"],
 }
