@@ -11,12 +11,13 @@ DECISION_MODEL = "gemini-decision-2"
 EMBEDDING_MODEL = "gemini-embedding-2"
 WRITING_MODEL = "gemini-3.5-flash-lite"
 # Only for the one retry. When a model has reached its daily limit, is overloaded or is too slow, the next takes over.
-STRONG_MODELS = ("gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.8-flash")
+# After the last one, the writing model does the retry.
+STRONG_MODELS = ("gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen")
 
 # USD per 1 million tokens, from https://aistudio.google.com/docs/pricing.md.txt
 # "cached" is the lower price for input that Gemini still remembers from an earlier call.
 # The decision and embedding models have no lower price, so theirs equals the input price.
-# Gemini 3.8 Flash and 3.6 Flash cost half of this until 31 December 2026. We go live after that.
+# Gemini 3.6 Flash costs half of this until 31 December 2026. We go live after that.
 PRICES_CHECKED = "2026-12-30"
 PRICES = {
     DECISION_MODEL: {"input": Decimal("0.10"), "cached": Decimal("0.10"), "output": Decimal("0")},
@@ -24,7 +25,6 @@ PRICES = {
     WRITING_MODEL: {"input": Decimal("0.30"), "cached": Decimal("0.03"), "output": Decimal("2.50")},
     "gemini-helium": {"input": Decimal("1.50"), "cached": Decimal("0.075"), "output": Decimal("7.50")},
     "gemini-4-hydrogen": {"input": Decimal("1.50"), "cached": Decimal("0.075"), "output": Decimal("7.50")},
-    "gemini-3.8-flash": {"input": Decimal("1.50"), "cached": Decimal("0.15"), "output": Decimal("7.50")},
     "gemini-3.6-flash": {"input": Decimal("1.50"), "cached": Decimal("0.15"), "output": Decimal("7.50")},
 }
 
@@ -35,16 +35,20 @@ CHARGE_FOR_REMEMBERING = {"gemini-helium", "gemini-4-hydrogen"}
 
 # How much a strong model thinks before it writes. Thinking is billed as output, and without this it thinks more.
 STRONG_THINKING = "low"
+# The writing model needs more thinking to read the whole Knowledge Base. With "low" it guessed a salary.
+LAST_RESORT_THINKING = "medium"
 
 # How long one try may take, and the waits between tries when Gemini is busy.
 # Together the waits last just over a minute, so a limit per minute has time to reset.
 GEMINI_TIME_LIMIT_SECONDS = 60
 GEMINI_WAITS_SECONDS = (2, 4, 8, 16, 32)
 
-# A strong model gets one try, and the whole retry gets one minute, because a visitor is waiting. On 30 December 2026,
-# when Gemini was overloaded, 23 of 32 answers from strong models came within 28 seconds.
-STRONG_TIME_LIMIT_SECONDS = 30
-RETRY_TIME_LIMIT_SECONDS = 60
+# A visitor is waiting, so a strong model gets one try of 25 seconds, and all of them together get 40 seconds.
+# In our tests until 30 December 2026, 28 of their 38 answers came within 25 seconds.
+STRONG_TIME_LIMIT_SECONDS = 25
+ALL_STRONG_TIME_LIMIT_SECONDS = 40
+# The writing model says within 5 seconds that it is overloaded, so trying it a few times is quick.
+LAST_RESORT_WAITS_SECONDS = (2, 4, 8)
 
 # How long we leave a model alone after its daily limit when Gemini does not say when the limit resets.
 DAILY_LIMIT_WAIT_SECONDS = 3600

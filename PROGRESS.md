@@ -14,7 +14,7 @@ A dash means the step has not been tested yet, and it counts as 0 points.
 | 4 | Gemini and cost | 6 | 100% | 6.0 | none |
 | 5 | Knowledge Base search | 8 | 100% | 8.0 | none |
 | 6 | Understand | 6 | 100% | 6.0 | none |
-| 7 | Checked answers | 12 | 100% | 12.0 | none. Open: the saved test RealQuestionsWithRetry is red while the free Gemini models are overloaded |
+| 7 | Checked answers | 12 | 100% | 12.0 | none |
 | 8 | Agent and memory | 8 | - | 0.0 | - |
 | 9 | Chat page | 9 | - | 0.0 | - |
 | 10 | Live link | 7 | - | 0.0 | - |

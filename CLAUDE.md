@@ -62,7 +62,7 @@ One message travels like this:
 **Lane A, knowledge:** complete a follow-up question, search 6 sections, 5 Write, 6 Check.
 If the check fails, retry once with the whole Knowledge Base and the strong model, then check again.
 If it still fails, give an honest refusal.
-If no strong model can answer now, we did not check, so never say "not in the Knowledge Base".
+If no model can do the retry now, we did not check, so never say "not in the Knowledge Base".
 Say "I cannot check this fully right now", give the Alumnx contact, and save `answered` as null. It is not an unanswered question.
 
 **Lane B, jobs:** read and redact the resume, build a skill profile, search jobs, read what each job needs, score, explain the top 5.
@@ -78,18 +78,17 @@ Prices are USD per 1 million tokens.
 |---|---|---|---|
 | `gemini-decision-2` | 0.10 | none | labels with a confidence, through the Decisions API |
 | `gemini-embedding-2` | 0.20 | none | search |
-| `gemini-3.5-flash-lite` | 0.30 | 2.50 | writing, reading resumes and jobs, explaining |
+| `gemini-3.5-flash-lite` | 0.30 | 2.50 | writing, reading resumes and jobs, explaining, last backup for the retry |
 | `gemini-helium` | 1.50 | 7.50 | only the one retry |
 | `gemini-3.6-flash` | 1.50 | 7.50 | first backup for the retry |
 | `gemini-4-hydrogen` | 1.50 | 7.50 | second backup for the retry |
-| `gemini-3.8-flash` | 1.50 | 7.50 | third backup for the retry |
 
 - `gemini-embedding-2` merges several texts into one vector, so send one text per call.
-- Cached input is cheaper: 0.03 for `gemini-3.5-flash-lite`, 0.075 for `gemini-helium` and `gemini-4-hydrogen`, and 0.15 for the two Flash backups. All prices live in `backend/settings.py`.
+- Cached input is cheaper: 0.03 for `gemini-3.5-flash-lite`, 0.075 for `gemini-helium` and `gemini-4-hydrogen`, and 0.15 for `gemini-3.6-flash`. All prices live in `backend/settings.py`.
 - From 12 January 2027, all Gemini 4 models (`gemini-helium`, `gemini-4-hydrogen`) charge 1.25 times the input price for writing to their cache. We send `cache_control: off`, so our price stays the same.
-- `gemini-3.8-flash` and `gemini-3.6-flash` cost half until 31 December 2026. We use the price from 1 January 2027.
+- `gemini-3.6-flash` costs half until 31 December 2026. We use the price from 1 January 2027.
 - The Free Tier has a daily limit per model (20 calls for `gemini-helium`). It resets at midnight Pacific time, 13:30 IST.
-- The retry goes through `STRONG_MODELS` in `backend/settings.py`, in that order, with thinking `low`. Each model gets one try of 30 seconds, and the whole retry one minute. A model that is at its daily limit, overloaded or too slow hands over to the next one. The table `daily_limits` remembers when a daily limit resets, so a used-up model is not called again before that. The cost row holds the model that was really called.
+- The retry goes through `STRONG_MODELS` in `backend/settings.py`, in that order, with thinking `low`. Each gets one try of 25 seconds, and all together 40 seconds. A model that is at its daily limit, overloaded or too slow hands over to the next one. The last backup is `gemini-3.5-flash-lite` with the whole Knowledge Base, thinking `medium` and four quick tries. The table `daily_limits` remembers when a daily limit resets, so a used-up model is not called again before that. The cost row holds the model that was really called.
 - The Interactions API keeps texts for up to 55 days unless we send `store: false`. Always send it.
 - **Read the live docs before writing any Gemini call.** They are plain text at
   `https://aistudio.google.com/docs/PAGE.md.txt`, with PAGE = `decisions-api`, `structured-output`, `thinking`, `embeddings` or `pricing`.

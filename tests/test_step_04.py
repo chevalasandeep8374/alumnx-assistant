@@ -95,7 +95,6 @@ class Cost(FakeGemini):
             *((model, (1_000_000, 0, 1_000_000), "9.00") for model in settings.STRONG_MODELS),
             ("gemini-helium", (1_000_000, 1_000_000, 0), "0.075"),
             ("gemini-4-hydrogen", (1_000_000, 1_000_000, 0), "0.075"),
-            ("gemini-3.8-flash", (1_000_000, 1_000_000, 0), "0.15"),
             ("gemini-3.6-flash", (1_000_000, 1_000_000, 0), "0.15"),
         ):
             with self.subTest(model=model):
@@ -115,7 +114,7 @@ class Cost(FakeGemini):
         self.assertRegex(settings.PRICES_CHECKED, r"^20\d\d-\d\d-\d\d$")
         used = {settings.DECISION_MODEL, settings.EMBEDDING_MODEL, settings.WRITING_MODEL, *settings.STRONG_MODELS}
         self.assertEqual(set(settings.PRICES), used)
-        self.assertEqual(len(used), 7)
+        self.assertEqual(len(used), 6)
 
 
 class GoodReplies(FakeGemini):
@@ -289,16 +288,29 @@ class StrongModels(FakeGemini):
         self.ask(strong=True)
         self.assertEqual(self.called(), [self.MODELS[2]])
 
-    def test_must_all_used_up_is_its_own_error(self):
-        self.answer(*[self.limit()] * len(self.MODELS))
-        with self.assertRaises(gemini.Unavailable):
-            self.ask(strong=True)
-        self.assertEqual(self.called(), list(self.MODELS))
-        self.post.reset_mock()
+    def test_must_the_writing_model_is_the_last_resort(self):
+        self.answer(*[self.limit()] * len(self.MODELS), http(body=written("Hi")))
+        self.assertEqual(self.ask(strong=True), "Hi")
+        self.assertEqual(self.called(), [*self.MODELS, settings.WRITING_MODEL])
+        self.assertEqual(self.rows[-1]["model"], settings.WRITING_MODEL)
+        self.assertEqual(self.rows[-1]["cost_usd"], Decimal("0.00055"))  # its own low price
+        self.assertEqual(self.sent()["generation_config"], {"thinking_level": "medium"})
+        self.assertIs(self.sent()["store"], False)
+        self.assertNotIn("cache_control", self.sent())
+
+    def test_must_the_last_resort_gets_a_few_quick_tries(self):
         self.used_up.return_value = set(self.MODELS)
+        self.answer(http(503, {}), http(503, {}), http(503, {}), http(body=written("Hi")))
+        self.assertEqual(self.ask(strong=True), "Hi")
+        self.assertEqual(self.called(), [settings.WRITING_MODEL] * 4)
+        self.assertLess(sum(call.args[0] for call in self.sleep.call_args_list), 18)
+
+    def test_must_nobody_can_answer_is_its_own_error(self):
+        self.post.side_effect = None
+        self.post.return_value = http(503, {})
         with self.assertRaises(gemini.Unavailable):
             self.ask(strong=True)
-        self.post.assert_not_called()
+        self.assertEqual(self.called(), [*self.MODELS, *[settings.WRITING_MODEL] * 4])
 
     def test_must_an_overloaded_or_slow_model_moves_to_the_next_at_once(self):
         for name, problem in (
@@ -313,7 +325,7 @@ class StrongModels(FakeGemini):
         self.sleep.assert_not_called()
         self.save_limit.assert_not_called()  # it may work again for the next visitor
 
-    def test_must_a_visitor_never_waits_much_longer_than_a_minute(self):
+    def test_must_slow_models_together_take_about_a_minute_at_most(self):
         now = [0]
 
         def slow(*args, timeout, **options):
@@ -324,8 +336,8 @@ class StrongModels(FakeGemini):
         self.post.side_effect = slow
         with self.assertRaises(gemini.Unavailable):
             self.ask(strong=True)
-        self.assertEqual(self.called(), list(self.MODELS[:2]))
-        self.assertEqual([call.kwargs["timeout"] for call in self.post.call_args_list], [30, 30])
+        self.assertEqual(self.called(), [*self.MODELS[:2], settings.WRITING_MODEL])
+        self.assertEqual([call.kwargs["timeout"] for call in self.post.call_args_list], [25, 15, 25])
 
     def test_must_a_wrong_request_does_not_change_the_model(self):
         """Another model would refuse it too, and switching would hide our own mistake."""

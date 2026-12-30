@@ -266,6 +266,7 @@ REAL = [
     ("fees kitna hai bhai?", ["20,060", r"\bhai\b"], [], True),
     ("Which week covers RAG?", [r"\b4\b"], [], True),
     ("What is the fee with placement support?", [r"25,000 incl"], ["1,25,000"], True),
+    ("Do I need AI experience to join the accelerator?", [r"(?i)\bno\b|not need|nahi"], [], True),
 ]
 # Visitors ask for what only one program offers without its name. The unclear ones must stay unclear.
 MEANT = {

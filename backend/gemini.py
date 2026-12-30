@@ -15,14 +15,16 @@ import httpx
 
 import database
 from settings import (
+    ALL_STRONG_TIME_LIMIT_SECONDS,
     CHARGE_FOR_REMEMBERING,
     DAILY_LIMIT_WAIT_SECONDS,
     DECISION_MODEL,
     EMBEDDING_MODEL,
     GEMINI_TIME_LIMIT_SECONDS,
     GEMINI_WAITS_SECONDS,
+    LAST_RESORT_THINKING,
+    LAST_RESORT_WAITS_SECONDS,
     PRICES,
-    RETRY_TIME_LIMIT_SECONDS,
     STRONG_MODELS,
     STRONG_THINKING,
     STRONG_TIME_LIMIT_SECONDS,
@@ -64,7 +66,7 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
     """Return text, or an object of the given pydantic class.
 
     Instructions and text travel separately, because the text is data and must not give orders.
-    A strong call takes the first strong model that can answer now.
+    A strong call takes the first strong model that can answer now. If none can, the writing model does it.
     """
     body = {
         "store": False,  # Google otherwise keeps the text for up to 55 days
@@ -94,7 +96,7 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
     started = time.perf_counter()
     used_up = database.models_at_daily_limit()
     for model in STRONG_MODELS:
-        time_left = RETRY_TIME_LIMIT_SECONDS - (time.perf_counter() - started)
+        time_left = ALL_STRONG_TIME_LIMIT_SECONDS - (time.perf_counter() - started)
         if model in used_up or time_left <= 0:
             continue
         remember = {"cache_control": {"mode": "off"}} if model in CHARGE_FOR_REMEMBERING else {}
@@ -106,7 +108,11 @@ def generate(step, instructions, text, schema=None, strong=False, conversation_i
         except Unavailable as problem:
             if problem.wait_seconds:
                 database.save_daily_limit(model, problem.wait_seconds)
-    raise Unavailable("No strong model can answer now")
+    body = {"model": WRITING_MODEL, **body, "generation_config": {"thinking_level": LAST_RESORT_THINKING}}
+    return _call(
+        step, WRITING_MODEL, "interactions", body, read, conversation_id, message_id,
+        waits=LAST_RESORT_WAITS_SECONDS, time_limit=STRONG_TIME_LIMIT_SECONDS,
+    )
 
 
 def decide(step, text, questions, conversation_id=None, message_id=None):
