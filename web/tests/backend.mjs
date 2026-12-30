@@ -47,10 +47,12 @@ async function answer(text, sent_id, chat) {
 }
 
 async function handle(request, body) {
+  if (request.headers["x-page-secret"] !== process.argv[3]) return [403, { error: "Please use the web page." }];
   const cookie = request.headers.cookie?.match(/visitor=([\w-]+)/)?.[1];
   const visitor = visitors.has(cookie) ? cookie : randomUUID();
   const chats = visitors.get(cookie) ?? [];
   const path = request.url.replace("/api/", "");
+  if (path === "health") return [200, { status: "ok" }];
   if (path === "chats") {
     visitors.set(visitor, chats);
     const rows = chats.map(({ id, title, last_message_at }) => ({ id, title, last_message_at }));

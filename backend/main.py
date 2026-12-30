@@ -3,6 +3,7 @@
 backend\\.venv\\Scripts\\python -m uvicorn main:app --app-dir backend
 """
 
+import hmac
 import os
 from uuid import UUID, uuid4
 
@@ -15,6 +16,8 @@ import chats
 from settings import COOKIE_SECONDS
 
 COOKIE = "visitor"
+HEALTH = "/api/health"
+NOT_FROM_THE_PAGE = (403, "Please use the web page of the Alumnx Assistant.")
 
 app = FastAPI(title="Alumnx Assistant")
 
@@ -35,7 +38,19 @@ async def friendly_errors(request, call_next):
         return refusal(*agent.TRY_AGAIN)
 
 
-@app.get("/api/health")
+@app.middleware("http")
+async def only_our_page(request, call_next):
+    """Online, web/proxy.ts sends PAGE_SECRET with every request. Without it, anybody could call this address directly,
+    make up a new IP address each time and use up our Gemini budget. Only the health check of Render has no secret.
+    """
+    if request.url.path != HEALTH and not has_secret(request):
+        return refusal(*NOT_FROM_THE_PAGE)
+    response = await call_next(request)
+    response.headers["cache-control"] = "no-store"  # a stored copy could give one visitor's chats to another one
+    return response
+
+
+@app.get(HEALTH)
 def health():
     return {"status": "ok"}
 
@@ -84,6 +99,12 @@ def give_cookie(response, visitor):
     )
 
 
+def has_secret(request):
+    """On your own computer both sides have no secret, so both are empty."""
+    sent, ours = request.headers.get("x-page-secret", ""), os.environ.get("PAGE_SECRET", "")
+    return hmac.compare_digest(sent.encode(), ours.encode())
+
+
 def in_production():
     return os.environ.get("APP_ENV") == "production"
 
@@ -96,6 +117,6 @@ def visitor_of(request):
 
 
 def address_of(request):
-    """Online, the request comes from a proxy, which puts the visitor's address first in this header."""
+    """Online, the request comes from Vercel, which puts the visitor's real address first in this header."""
     forwarded = request.headers.get("x-forwarded-for", "") if in_production() else ""
     return forwarded.split(",")[0].strip() or request.client.host

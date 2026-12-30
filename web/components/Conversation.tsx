@@ -102,7 +102,7 @@ function Welcome({ onAsk }: { onAsk: (question: string) => void }) {
   );
 }
 
-/** Checking an answer can take up to a minute, so after a while we say what is going on. */
+/** An answer can take up to a minute, and longer while the backend wakes up. So after a while we say more. */
 function Typing() {
   const [long, setLong] = useState(false);
   useEffect(() => {
@@ -116,7 +116,7 @@ function Typing() {
         <i />
         <i />
       </span>
-      {long ? "Still checking my answer, one moment…" : "typing…"}
+      {long ? "Still working on my answer, one moment…" : "typing…"}
     </div>
   );
 }

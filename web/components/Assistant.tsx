@@ -128,7 +128,7 @@ export default function Assistant() {
     onTheWay.current.set(question.sent_id!, places);
     remember(id, question);
     try {
-      const reply = await sendMessage(question, id === NEW ? null : id);
+      const reply = await sendMessage(question, id === NEW ? null : id, report);
       forget(id);
       finish(places, reply.chat_id, withReply(talk, reply));
     } catch (error) {

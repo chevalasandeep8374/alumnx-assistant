@@ -92,7 +92,7 @@ So "Which program fits me?" after "I am a CXO in a bank" searches for senior pro
 Start the backend from the project root: `backend\.venv\Scripts\python -m uvicorn main:app --app-dir backend`. Try it at http://127.0.0.1:8000/docs.
 
 **The chat page:** `web/components/Assistant.tsx` holds all chats and what is open. Only `web/lib/api.ts` calls the backend, and it turns every failure into one `Problem` with a text for the visitor.
-The address holds the open chat (`/?chat=ID`), so a reload opens it again. `web/next.config.ts` passes `/api` on and waits up to 2 minutes.
+The address holds the open chat (`/?chat=ID`), so a reload opens it again. `web/proxy.ts` passes `/api` on to the backend.
 Answers are shown as text. Never use `dangerouslySetInnerHTML`.
 
 **One cookie, one id per message:** the page asks for the chats when it opens, and this gives a new visitor the cookie. No message is sent before that.
@@ -102,6 +102,15 @@ The database enforces it: `sent_id` and `answer_to` (the question of an answer) 
 
 Start the page in a second terminal, also from the project root: `npm.cmd --prefix web run dev`. Open http://localhost:3000. PowerShell blocks plain `npm` on this computer.
 The browser tests are in `web/tests` and use a made-up backend, so they cost nothing: `npm.cmd --prefix web test`.
+
+**Online:** Render reads `render.yaml`. `backend/constraints.txt` fixes every library, and `engines` in `web/package.json` fixes Node.
+After `pip install`, run the tests and write `constraints.txt` again. Both hosts deploy again after every push to `main`.
+Secrets stand in the settings of Render and Vercel. Vercel has only two settings: `BACKEND_URL` and `PAGE_SECRET`. A change there needs a new deploy.
+`PAGE_SECRET` is the same on both hosts. `web/proxy.ts` sends it, and the backend refuses every call without it, except `/api/health`.
+So nobody can go around the page, invent an IP address and use up the Gemini budget. On your own computer both sides leave it empty.
+The free backend sleeps after 15 quiet minutes and needs about a minute to wake. Opening the page wakes it.
+Vercel waits at most 2 minutes for a reply. After that, or when the backend was asleep, `web/lib/api.ts` sends the same message again by itself, at most 4 times.
+The same `sent_id` makes this safe. Vercel takes at most 4 MB per request, so a resume file must be smaller.
 
 ## 4. Gemini facts
 
