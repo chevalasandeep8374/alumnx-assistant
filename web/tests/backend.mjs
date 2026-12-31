@@ -20,7 +20,7 @@ const job = (number, score, more = {}) => ({
   experience_score: 100, role_score: 100, city_score: 30, ...more,
 });
 const JOBS = [
-  job(1, 92, { missing_skills: [] }), job(2, 81),
+  job(1, 92, { missing_skills: [], skills_score: 45, experience_score: 25, role_score: 15, city_score: 7 }), job(2, 81),
   job(3, 64, { title: '<img src=x onerror="window.hacked = true">', company: null, place: null, experience: null }),
 ];
 const uploads = []; // what arrived at /api/resume: the content type, the size and whether the name of the file is in it

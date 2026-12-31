@@ -59,6 +59,15 @@ test("MUST: a resume leads to jobs with score, reason, missing skills and the li
   await expect(second).toContainText("81 of 100");
 });
 
+test("MUST: a visitor can add the four parts and gets the score", async ({ page }) => {
+  await page.goto("/");
+  await choose(page, "%PDF-1.7 made up");
+  await expect(jobs(page).first()).toContainText("92 of 100");
+  await expect(jobs(page).first()).toContainText("Skills 45, experience 25, role 15, city 7"); // 45 + 25 + 15 + 7 = 92
+  await expect(page.locator(".how")).toHaveText(
+    "The score is the sum of the four parts: skills up to 50, experience up to 25, role up to 15 and city up to 10.");
+});
+
 test("MUST: a wrong type or a too large file is refused before it is sent", async ({ page }) => {
   const sent = watchUploads(page);
   await page.goto("/");

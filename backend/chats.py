@@ -77,6 +77,15 @@ def matches_of(rows, chat):
     return by_message
 
 
+def jobs_shown(chat):
+    """The links of all jobs that this chat showed before."""
+    with database.connect() as connection:
+        rows = connection.execute(
+            "select job_link from job_matches join messages on messages.id = message_id where conversation_id = %s", [chat]
+        ).fetchall()
+    return {link for link, in rows}
+
+
 def costs_of(rows, chat, message_id):
     """What every step for this message cost, and the total of the chat."""
     steps, total = steps_and_total(rows, chat)

@@ -42,7 +42,7 @@ Leave out soft skills, degrees, human languages, tasks, industries and general w
 "problem solving".
 experience: The words that say how much experience is needed, such as "3 to 5 years" or "freshers welcome". Empty if there \
 are none.
-roles: One or two usual job titles for this work, such as "Machine Learning Engineer" or "Data Analyst".
+roles: One or two job titles that the post names for this work, such as "Machine Learning Engineer" or "Data Analyst".
 work: One sentence of at most 20 words about what the person will do, starting with a verb, such as "Build AI agents that \
 answer questions of bank customers". No company name and no praise."""
 
@@ -130,7 +130,7 @@ def checked(found, job, post, page):
         "nice_to_have_skills": nice[:MOST_SKILLS],
         "min_years": years,
         "level": level_of(job.title, years),
-        "roles": [role for role in found.roles if 0 < len(role) <= LONGEST_SKILL][:MOST_ROLES],
+        "roles": [role for role in found.roles if len(role) <= LONGEST_SKILL and stands_in(role, text)][:MOST_ROLES],
         "city": "Remote" if page.get("remote") else job.city,
         "work": work if len(work) <= LONGEST_WORK and not checker.problems(work, text) else "",
     }

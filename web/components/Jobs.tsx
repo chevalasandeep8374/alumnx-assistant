@@ -33,7 +33,9 @@ export default function Jobs({ jobs }: { jobs: Job[] }) {
           </li>
         ))}
       </ol>
-      <p className="how">Skills count for half of the score, then experience (25), role (15) and city (10).</p>
+      <p className="how">
+        The score is the sum of the four parts: skills up to 50, experience up to 25, role up to 15 and city up to 10.
+      </p>
     </>
   );
 }

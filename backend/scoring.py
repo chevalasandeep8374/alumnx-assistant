@@ -1,7 +1,7 @@
 """Scores one job for one profile with plain code, so the same resume always gets the same score.
 
-The score is made of four parts, each from 0 to 100: skills count for half of it, then experience, role and city.
-What we do not know gives the middle, 50, and never a guess.
+The score is the sum of four parts: skills give up to 50 points, experience 25, role 15 and city 10.
+Every part is first measured from 0 to 100 percent. What we do not know gives the middle, 50 percent, and never a guess.
 """
 
 import re
@@ -9,13 +9,13 @@ import re
 from profiles import BEGINNER, LEADS, SENIOR
 from skills import same, with_included
 
-WEIGHTS = {"skills": 50, "experience": 25, "role": 15, "city": 10}
-UNKNOWN = 50
+WEIGHTS = {"skills": 50, "experience": 25, "role": 15, "city": 10}  # the most points of each part
+UNKNOWN = 50  # percent
 
 # Nobody gets a job recommended that does not fit. The search always finds jobs, also for a baker.
-LOWEST = {"score": 50, "skills": 30, "experience": 40}
+LOWEST = {"score": 50, "skills": 15, "experience": 10}  # points
 
-NICE_TO_HAVE = 20  # points of the skills part. The skills that a job really needs give the other 80
+NICE_TO_HAVE = 20  # percent of the skills part. The skills that a job really needs give the other 80
 OTHER_CITY, OTHER_COUNTRY = 30, 0
 RELATED_ROLE = 60
 
@@ -23,6 +23,8 @@ LESS_FOR_A_MISSING_YEAR = 35  # so one year too few is close, and with two the j
 LESS_FOR_A_YEAR_TOO_MUCH = 20
 YEARS_OF_LEVEL = {"student": 0, "junior": 1, "mid": 4, "senior": 7, "lead": 9}  # when nobody says the years
 MOST_FOR_BEGINNERS = 2  # a job for freshers has no upper end, but it is not for somebody with 9 years
+LESS_FOR_A_LEVEL_DOWN = 20
+LEVELS = {"student": 0, "junior": 0, "mid": 1, "senior": 2, "lead": 3}
 
 INTERN = re.compile(r"(?i)\b(?:intern|interns|internship|co-op)\b")
 
@@ -73,15 +75,23 @@ RELATED = {frozenset(pair.split(" + ")) for pair in (
 def score(profile, job, needs):
     """Return the four parts, the score, and which skills the person has and has not."""
     skills, matched, missing = skills_part(profile["skills"], needs["must_have_skills"], needs["nice_to_have_skills"])
-    parts = {
-        "skills": skills,
-        "experience": experience_part(years_of(profile), years_wanted(job, needs)),
-        "role": role_part(profile["roles"], [job.title, *needs["roles"]]),
-        "city": city_part(profile["city"], needs["city"], job.country),
+    wanted = years_wanted(job, needs)
+    experience = experience_part(years_of(profile), wanted)
+    if wanted[1] is None:
+        experience = min(experience, level_part(profile["level"], needs["level"]))
+    points = {
+        "skills": points_of("skills", skills),
+        "experience": points_of("experience", experience),
+        "role": points_of("role", role_part(profile["roles"], [job.title] if fields_of([job.title]) else needs["roles"])),
+        "city": points_of("city", city_part(profile["city"], needs["city"], job.country)),
     }
-    total = (sum(WEIGHTS[name] * points for name, points in parts.items()) + 50) // 100  # rounded
-    return {**{f"{name}_score": points for name, points in parts.items()}, "score": total,
+    return {**{f"{name}_score": one for name, one in points.items()}, "score": sum(points.values()),
             "matched_skills": matched, "missing_skills": missing}
+
+
+def points_of(part, percent):
+    """Rounded down, so that a job never gets over a limit by rounding, and the four parts add up to the score."""
+    return WEIGHTS[part] * percent // 100
 
 
 def fits(result):
@@ -143,6 +153,16 @@ def experience_part(years, wanted):
     if most is not None and years > most:
         return max(0, round(100 - LESS_FOR_A_YEAR_TOO_MUCH * (years - most)))
     return 100
+
+
+def level_part(mine, wanted):
+    """"2+ years" names no upper end, but a lead does not look for a job at the beginning. Each level down costs points.
+
+    A level above the own one costs nothing here, because the years already say whether the person can do the job.
+    """
+    if mine is None or wanted is None:
+        return 100
+    return 100 - LESS_FOR_A_LEVEL_DOWN * max(0, LEVELS[mine] - LEVELS[wanted])
 
 
 def level_of(title, min_years):
