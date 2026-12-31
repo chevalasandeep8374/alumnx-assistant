@@ -151,7 +151,7 @@ class Messages(FakeGemini):
 
     def test_must_every_lane_has_its_reply(self):
         for intent, sentiment, part in (
-            ("jobs", "neutral", "Soon you can upload your resume"), ("greeting", "happy", "Happy to help"),
+            ("jobs", "neutral", "I need your resume"), ("greeting", "happy", "Happy to help"),
             ("human", "neutral", "support@alumnx.com"), ("human", "not_happy", "I am sorry about that"),
             ("off_topic", "neutral", "I can only help with"), ("unsure", "neutral", "should I look for jobs"),
         ):

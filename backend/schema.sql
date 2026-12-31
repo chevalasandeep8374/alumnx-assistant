@@ -131,3 +131,28 @@ alter table messages add column if not exists answer_to bigint unique references
 
 -- It only remembered the daily limits of the backup models, which are gone.
 drop table if exists daily_limits;
+
+-- Job matching. "work" is one sentence about what the person does there. Skills such as "Python or Java" need only one.
+alter table job_needs add column if not exists work text not null default '';
+alter table job_matches add column if not exists company text;
+alter table job_matches add column if not exists place text;
+alter table job_matches add column if not exists experience text;
+alter table job_matches add column if not exists matched_skills text[] not null default '{}';
+alter table job_matches add column if not exists reason text not null default '';
+
+-- The profile that was made from each resume, so the same resume always gives the same profile and the same scores.
+-- The fingerprint is a hash: nobody can turn it back into the resume, and the row does not say whose resume it was.
+create table if not exists resume_readings (
+    fingerprint text primary key,
+    skills text[] not null,
+    years numeric(3, 1),
+    level text,
+    roles text[] not null,
+    city text,
+    read_at timestamptz not null default now()
+);
+alter table resume_readings enable row level security;
+
+-- A resume is read before its chat exists. The visitor's next job search takes over this cost.
+alter table model_calls add column if not exists visitor_id uuid references visitors on delete set null;
+create index if not exists model_calls_by_visitor on model_calls (visitor_id);

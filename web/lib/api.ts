@@ -9,6 +9,21 @@ export type Step = {
   ms: number;
 };
 export type Total = { input_tokens: number; output_tokens: number; cost_usd: number };
+export type Job = {
+  link: string;
+  title: string;
+  company: string | null;
+  place: string | null;
+  experience: string | null;
+  reason: string;
+  matched_skills: string[];
+  missing_skills: string[];
+  score: number; // this and its four parts go from 0 to 100
+  skills_score: number;
+  experience_score: number;
+  role_score: number;
+  city_score: number;
+};
 export type Message = {
   id: number | string;
   sent_id?: string | null; // the page gives every visitor's message this id, so the backend never takes it twice
@@ -16,6 +31,7 @@ export type Message = {
   text: string;
   created_at: string;
   sources?: string[] | null;
+  jobs?: Job[];
   steps?: Step[];
 };
 export type ChatRow = { id: string; title: string; last_message_at: string };
@@ -25,6 +41,7 @@ export type Reply = {
   message_id: number;
   answer: string;
   sources: string[];
+  jobs: Job[];
   steps: Step[];
   chat_total: Total;
 };
@@ -63,19 +80,30 @@ export async function listChats(signal?: AbortSignal) {
 export const readChat = (id: string, signal: AbortSignal) => call<Chat>(`chats/${encodeURIComponent(id)}`, { signal });
 
 /**
- * Send a message and wait for the answer. It waits for the cookie, so a reload still finds the chat.
- * The same message can be sent again, because its id stays the same. So we send it again by ourselves when the backend
- * was asleep, and when Vercel stopped waiting after 2 minutes. Then the backend says that it still works on it, or
- * sends the finished answer.
+ * Send a message and wait for the answer. The same message can be sent again, because its id stays the same: the backend
+ * says that it still works on it, or sends the finished answer.
  */
-export async function sendMessage({ text, sent_id }: Message, chatId: string | null, tell: Tell): Promise<Reply> {
+export function sendMessage({ text, sent_id }: Message, chatId: string | null, tell: Tell) {
+  const body = JSON.stringify({ text, sent_id, chat_id: chatId });
+  return persistently(() => call<Reply>("messages", { method: "POST", body }), tell);
+}
+
+/** Send only the file, without its name. The same file can be sent again, because a new profile replaces the old one. */
+export function uploadResume(file: File, signal: AbortSignal, tell: Tell) {
+  return persistently(() => call<unknown>("resume", { method: "POST", body: file, headers: FILE, signal }), tell);
+}
+
+/**
+ * It waits for the cookie, so a reload still finds the chat. We send again by ourselves when the backend was asleep, and
+ * when Vercel stopped waiting after 2 minutes.
+ */
+async function persistently<T>(send: () => Promise<T>, tell: Tell): Promise<T> {
   await hasCookie;
   if (Date.now() - lastReplyAt > ASLEEP_AFTER_MS) await wakeUp(tell);
-  const body = JSON.stringify({ text, sent_id, chat_id: chatId });
   let sent = 1;
   while (true) {
     try {
-      return await call<Reply>("messages", { method: "POST", body });
+      return await send();
     } catch (error) {
       const { kind } = error as Problem;
       if (kind === "working") await new Promise((done) => setTimeout(done, NEXT_TRY_MS));
@@ -98,22 +126,25 @@ export function newId() {
 }
 
 const HEADERS = { accept: "application/json", "content-type": "application/json" };
+const FILE = { "content-type": "application/octet-stream" };
 let lastReplyAt = 0;
 
 async function call<T>(path: string, options: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api/${path}`, { ...options, headers: HEADERS });
+    response = await fetch(`/api/${path}`, { ...options, headers: { ...HEADERS, ...options.headers } });
   } catch {
     throw offline();
   }
   const body = await response.json().catch(() => null);
-  // Our backend explains an error in one text, and 422 is a broken id. Anything else comes from Vercel or Render.
-  const ours = response.ok || response.status === 422 || typeof body?.error === "string";
+  // Our backend explains an error in one text, and a 422 without a text is a broken id. Anything else comes from Vercel
+  // or Render.
+  const explained = typeof body?.error === "string";
+  const ours = response.ok || response.status === 422 || explained;
   if (body === null || !ours) throw waking();
   lastReplyAt = Date.now();
   if (response.ok) return body;
-  if (response.status === 404 || response.status === 422) throw new Problem("missing", MISSING);
+  if (response.status === 404 || !explained) throw new Problem("missing", MISSING);
   throw new Problem(response.status === 409 ? "working" : "refused", body.error, body.chat_id ?? null);
 }
 

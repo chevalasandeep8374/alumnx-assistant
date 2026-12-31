@@ -47,6 +47,14 @@ GEMINI_WAITS_SECONDS = (3, 10, 20)
 JOBS_PER_SEARCH = 50
 JOBS_TIME_LIMIT_SECONDS = 15
 JOBS_WAIT_SECONDS = 1
+JOB_PAGE_SECONDS = 8
+MAX_JOB_LENGTH = 6000  # characters of one job. The longest of 206 jobs had 3,345 on 31 December 2026
+
+# Matching. Plain code first orders all found jobs by the few facts of the search. For the best ones the model reads what
+# they need, once per job and for all visitors, a few at a time so that no reply gets too long.
+JOBS_TO_READ = 15
+JOBS_PER_READING = 8
+JOBS_SHOWN = 5
 
 # The guard. 2000 characters are about 350 words. An answer takes some seconds, so nobody needs 20 of them in
 # 10 minutes. An address gets more, because an office or a college can share one.

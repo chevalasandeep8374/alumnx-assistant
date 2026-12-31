@@ -1,5 +1,6 @@
 import type { Message, Step } from "@/lib/api";
 import { clock, count, dollars, shortSources } from "@/lib/format";
+import Jobs from "./Jobs";
 
 const REST = String.raw`[^\s<>"]*[^\s<>".,;:!?')\]*]`; // a full stop after a link does not belong to it
 const EMAIL = String.raw`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`;
@@ -14,6 +15,7 @@ export default function Bubble({ message }: { message: Message }) {
         <span className="hidden">{answer ? "Assistant: " : "You: "}</span>
         {answer ? withLinks(message.text) : message.text}
       </p>
+      {!!message.jobs?.length && <Jobs jobs={message.jobs} />}
       <div className="foot">
         {!!message.sources?.length && <p className="sources">Sources: {shortSources(message.sources).join(" · ")}</p>}
         <time dateTime={message.created_at}>{clock(message.created_at)}</time>

@@ -12,6 +12,18 @@ const STEPS = [
   { step: "complete question", model: "gemini-3.5-flash-lite", input_tokens: 230, output_tokens: 10, cost_usd: 0.000094, ms: 1200 },
   { step: "write", model: "gemini-3.5-flash-lite", input_tokens: 1900, output_tokens: 80, cost_usd: 0.00077, ms: 2100 },
 ];
+const FIND_JOBS = "Find jobs that fit my resume.";
+const job = (number, score, more = {}) => ({
+  link: `https://alumnx.com/jobs/made-up-${number}`, title: `Made-up AI Engineer ${number}`, company: "Example Labs",
+  place: "Bengaluru, Hyderabad", experience: "3-7 yrs", reason: "Your Python helps to build AI agents for shops.",
+  matched_skills: ["Python", "SQL"], missing_skills: ["Kubernetes", "Go or Rust"], score, skills_score: 80,
+  experience_score: 100, role_score: 100, city_score: 30, ...more,
+});
+const JOBS = [
+  job(1, 92, { missing_skills: [] }), job(2, 81),
+  job(3, 64, { title: '<img src=x onerror="window.hacked = true">', company: null, place: null, experience: null }),
+];
+const uploads = []; // what arrived at /api/resume: the content type, the size and whether the name of the file is in it
 const visitors = new Map(); // the cookie -> the chats of this visitor
 const inWork = new Set(); // the sent_id of every message that gets its answer now
 let messageId = 0;
@@ -31,8 +43,8 @@ const save = (chat, message) => {
 // Like the real backend: a message with a known sent_id is not saved again, and its answer comes back a second time.
 async function answer(text, sent_id, chat) {
   const steps = () => chat.messages.flatMap((message) => message.steps ?? []);
-  const result = ({ id, text, sources }) =>
-    [200, { chat_id: chat.id, message_id: id, answer: text, answered: true, sources, steps: STEPS, total: total(STEPS), chat_total: total(steps()) }];
+  const result = ({ id, text, sources, jobs }) =>
+    [200, { chat_id: chat.id, message_id: id, answer: text, answered: true, sources, jobs, steps: STEPS, total: total(STEPS), chat_total: total(steps()) }];
   const known = chat.messages.findIndex((message) => message.sent_id === sent_id);
   if (known >= 0 && chat.messages[known + 1]) return result(chat.messages[known + 1]);
   if (known < 0) save(chat, { role: "user", text, sent_id });
@@ -42,7 +54,8 @@ async function answer(text, sent_id, chat) {
     return [503, { error: "Sorry, something went wrong on our side. Please try again in a moment.", chat_id: chat.id }];
   }
   const reply = ANSWERS[text] ?? `Answer to: ${text}`;
-  save(chat, { role: "assistant", text: reply, sources: SOURCES, steps: STEPS });
+  const [sources, jobs] = text === FIND_JOBS ? [[], JOBS] : [SOURCES, []];
+  save(chat, { role: "assistant", text: reply, sources, jobs, steps: STEPS });
   return result(chat.messages.at(-1));
 }
 
@@ -53,6 +66,16 @@ async function handle(request, body) {
   const chats = visitors.get(cookie) ?? [];
   const path = request.url.replace("/api/", "");
   if (path === "health") return [200, { status: "ok" }];
+  if (path === "uploads") return [200, uploads];
+  if (path === "resume") {
+    uploads.push({ type: request.headers["content-type"], size: body.length, hasName: /my-resume/.test(body + request.url) });
+    await wait(body.includes("slow") ? 4000 : 300);
+    if (body.includes("locked")) {
+      return [422, { error: "This file is protected with a password. Please remove the password and upload it again." }];
+    }
+    if (body.includes("asleep") && uploads.length % 2) return [502, null]; // the first time, as when the backend sleeps
+    return [200, { skills: ["Python"], years: 4, level: "mid", roles: ["AI Engineer"], city: "Pune" }, visitor];
+  }
   if (path === "chats") {
     visitors.set(visitor, chats);
     const rows = chats.map(({ id, title, last_message_at }) => ({ id, title, last_message_at }));

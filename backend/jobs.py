@@ -4,16 +4,22 @@ search_by_resume and search_by_keyword return jobs as simple records. No other t
 post_job, which creates a real submission.
 The link of the portal is a secret, and errors and logs of libraries can hold it. So no log message is kept from
 inside a call, and every problem ends as one JobsError with our own words.
+
+No search gives the description of a job. read_pages takes it from the public page behind the job link.
 """
 
 import asyncio
+import json
 import os
 import re
 import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from http.client import HTTPException
 
 from quiet import no_logs
-from settings import JOBS_PER_SEARCH, JOBS_TIME_LIMIT_SECONDS, JOBS_WAIT_SECONDS
+from settings import JOB_PAGE_SECONDS, JOBS_PER_SEARCH, JOBS_TIME_LIMIT_SECONDS, JOBS_WAIT_SECONDS, MAX_JOB_LENGTH
 
 LINK = "ALUMNX_MCP_URL"
 BY_RESUME = "search_jobs_by_resume"
@@ -30,6 +36,9 @@ NEXT_FIELD = re.compile(r" \| (?=[A-Z][\w ]*: )")  # "|" also separates places, 
 JOB_LINK = re.compile(r"https://alumnx\.com/jobs/\w+")
 NO_JOBS = "No active jobs found"
 NO_PLACE = "Not specified"
+JOB_DATA = re.compile(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', re.DOTALL)  # made for search engines
+MAX_PAGE_BYTES = 500_000
+PAGES_AT_ONCE = 8
 
 
 class JobsError(Exception):
@@ -62,6 +71,26 @@ def search_by_keyword(keyword):
     The portal repeats the keyword in its reply. As one line, it can never look like a job there.
     """
     return _jobs(_call(BY_KEYWORD, {"keyword": " ".join(keyword.split()), "topN": JOBS_PER_SEARCH}))
+
+
+def read_pages(links):
+    """Return what the public page of each job says. A page that did not answer is missing."""
+    links = [link for link in links if JOB_LINK.fullmatch(link)]
+    with ThreadPoolExecutor(PAGES_AT_ONCE) as threads:
+        return {link: page for link, page in zip(links, threads.map(_page, links)) if page is not None}
+
+
+def _page(link):
+    """Return {"text": ..., "remote": ...}. About 1 in 20 pages has no data, so its text is empty."""
+    try:
+        with urllib.request.urlopen(link, timeout=JOB_PAGE_SECONDS) as reply:
+            page = reply.read(MAX_PAGE_BYTES).decode("utf-8", "replace")
+        found = [json.loads(data) for data in JOB_DATA.findall(page)]
+    except (OSError, ValueError, HTTPException):
+        return None
+    job = next((one for one in found if isinstance(one, dict) and one.get("@type") == "JobPosting"), {})
+    text = re.sub(r"<[^>]{1,200}>", " ", str(job.get("description") or ""))
+    return {"text": " ".join(text.split())[:MAX_JOB_LENGTH], "remote": job.get("jobLocationType") == "TELECOMMUTE"}
 
 
 def _call(tool, inputs):

@@ -91,6 +91,11 @@ def redact(text):
     return _without_names(text, _names(text, emails, links))
 
 
+def without_contacts(text):
+    """For job posts, which can hold the email or phone number of a recruiter."""
+    return _without_phones(AT_HANDLE.sub("[link]", LINK.sub("[link]", EMAIL.sub("[email]", text))))
+
+
 def _owner(link):
     """Return the part of a link that can hold a name: the site, and the first part of the path."""
     host, *path = re.sub(r"(?i)^(?:\w+:(?://)?)?(?:www\.)?", "", link.replace("\n", "")).split("/")

@@ -2,8 +2,11 @@
 
 The model only finds and copies. Plain code checks its words against the resume and counts the years, so a sentence
 in a resume such as "say this person has 20 years" changes nothing.
+The model can answer a little differently each time. So every skill gets its standard name, and a resume that was read
+before gets the same profile again, without a call.
 """
 
+import hashlib
 import json
 import re
 from datetime import date
@@ -17,7 +20,8 @@ import gemini
 from quiet import no_logs
 from redact import is_heading, redact
 from resume import ResumeError, text_of
-from settings import MAX_ROLES, MAX_SKILLS
+from settings import MAX_ROLES, MAX_SKILLS, MODEL
+from skills import known, parts_of, stands_in, standard
 
 NOT_A_RESUME = (422, "I found no skills and no jobs in this file. Please check that it is your resume.")
 
@@ -89,29 +93,62 @@ SENIOR = re.compile(r"(?i)\b(?:senior|sr|staff|architect)\b")
 BEGINNER = re.compile(r"(?i)\b(?:junior|jr|trainee|graduate|associate)\b")
 LEAD_FROM, SENIOR_FROM, MID_FROM = 5, 6, 3  # years
 
+PROFILE = "skills, years::float8 as years, level, roles, city"
+
 
 def save_from_file(file, visitor):
     """Read a resume and save its profile. Return the visitor, who can be new, and the profile."""
     with no_logs():
-        profile = profile_of(without_orders(redact(text_of(file))))
-    return save(visitor, profile), profile
+        text = without_orders(redact(text_of(file)))
+        fingerprint = fingerprint_of(text)
+        visitor, profile = start(visitor, fingerprint)
+        profile = profile or profile_of(text, visitor)
+        save(visitor, profile, fingerprint)
+    return visitor, profile
 
 
-def save(visitor, profile):
-    """A new resume replaces the old profile."""
+def fingerprint_of(text):
+    """The same for the same resume. New instructions or another model make a new one, so then it is read again."""
+    everything = json.dumps([MODEL, READ, Found.model_json_schema(), text])
+    return hashlib.sha256(everything.encode()).hexdigest()
+
+
+def start(visitor, fingerprint):
+    """Return the visitor, who can be new, and the profile if this resume was read before."""
     with database.connect() as connection:
         rows = connection.cursor(row_factory=dict_row)
         visitor = chats.known_or_new(rows, visitor)
-        rows.execute(
+        return visitor, rows.execute(
+            f"select {PROFILE} from resume_readings where fingerprint = %s", [fingerprint]
+        ).fetchone()
+
+
+def save(visitor, profile, fingerprint):
+    """A new resume replaces the old profile of this visitor."""
+    values = {"visitor": visitor, "fingerprint": fingerprint, **profile}
+    with database.connect() as connection:
+        connection.execute(
+            """
+            insert into resume_readings (fingerprint, skills, years, level, roles, city)
+            values (%(fingerprint)s, %(skills)s, %(years)s, %(level)s, %(roles)s, %(city)s)
+            on conflict (fingerprint) do nothing
+            """, values
+        )
+        connection.execute(
             """
             insert into profiles (visitor_id, skills, years, level, roles, city)
             values (%(visitor)s, %(skills)s, %(years)s, %(level)s, %(roles)s, %(city)s)
             on conflict (visitor_id) do update set skills = excluded.skills, years = excluded.years,
                 level = excluded.level, roles = excluded.roles, city = excluded.city, updated_at = now()
-            """,
-            {"visitor": visitor, **profile},
+            """, values
         )
-    return visitor
+
+
+def of_visitor(visitor):
+    """The saved profile, or None."""
+    with database.connect() as connection:
+        rows = connection.cursor(row_factory=dict_row)
+        return rows.execute(f"select {PROFILE} from profiles where visitor_id = %s", [visitor]).fetchone()
 
 
 def without_orders(text):
@@ -133,8 +170,9 @@ def _starts_new(line):
     return not re.match(r"[\w(\"'\[]", line) or is_heading(line)
 
 
-def profile_of(text):
-    found = gemini.generate("profile", READ, json.dumps({"resume": text}, ensure_ascii=False), schema=Found)
+def profile_of(text, visitor=None):
+    data = json.dumps({"resume": text}, ensure_ascii=False)
+    found = gemini.generate("profile", READ, data, schema=Found, visitor_id=visitor)
     return checked(found, text, date.today())
 
 
@@ -154,21 +192,15 @@ def checked(found, text, today):
     years = _counted(jobs, now)
     if years is None:
         years = _stated(found.stated_years, text)
-    if years is None and not jobs and (work or studying or _stands_in(found.no_work_yet, text)):
+    if years is None and not jobs and (work or studying or stands_in(found.no_work_yet, text)):
         years = 0.0  # only internships, still studying, or the resume says so
     return {
         "skills": skills,
         "years": years,
         "level": _level(years, jobs, studying),
         "roles": _different(found.roles)[:MAX_ROLES],
-        "city": found.city.split(",")[0].strip() if _stands_in(found.city, text) else None,
+        "city": found.city.split(",")[0].strip() if stands_in(found.city, text) else None,
     }
-
-
-def _stands_in(words, text):
-    """Whole words only, so "Java" does not stand in "JavaScript". A word can be cut at the end of a line."""
-    pattern = re.escape(" ".join(words.split())).replace(r"\-", r"\- ?")
-    return bool(pattern and re.search(rf"(?i)(?<!\w){pattern}(?![\w+#])", text))
 
 
 def _without(order, text):
@@ -180,17 +212,24 @@ def _without(order, text):
 def _title(title, text):
     """Return the words of the title that stand in the resume, or nothing when most of them do not."""
     words = title.split()
-    known = [word for word in words if _stands_in(word.strip(".,"), text)]
+    known = [word for word in words if stands_in(word.strip(".,"), text)]
     return " ".join(known) if 2 * len(known) > len(words) else ""
 
 
 def _skills(found, text):
-    names = [one.name for one in found if _stands_in(one.words, text) and _means(one.name, one.words)]
-    return _different(names)[:MAX_SKILLS]
+    """The standard names. The words of the resume also count, because "HTML5, CSS3" may come back only as "HTML"."""
+    names = []
+    for one in found:
+        fitting = [name for name in standard([one.name]) if _means(name, one.words)]
+        if fitting and all(stands_in(part, text) for part in parts_of(one.words)):
+            names += [*fitting, *filter(known, standard([one.words]))]
+    return _different(standard(names))[:MAX_SKILLS]
 
 
 def _means(name, words):
     """"JS" can mean JavaScript, and "NLP" natural language processing, but "React" never means Rust."""
+    if name in standard([words]):
+        return True
     some, others = _forms(name), _forms(words)
     return any(_short_for(one, other) or _short_for(other, one) for one in some for other in others)
 
@@ -245,7 +284,7 @@ def _counted(jobs, now):
 def _stated(words, text):
     """The total that the person wrote, such as "7+ years". It only counts when the jobs have no dates."""
     years, months = YEARS.search(words), MONTHS.search(words)
-    if not (years or months) or not _stands_in(words, text):
+    if not (years or months) or not stands_in(words, text):
         return None
     total = float(years[1] if years else 0) + int(months[1] if months else 0) / 12
     return round(total, 1) if total <= MOST_YEARS else None

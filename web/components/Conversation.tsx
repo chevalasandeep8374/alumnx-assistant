@@ -87,7 +87,10 @@ function Welcome({ onAsk }: { onAsk: (question: string) => void }) {
   return (
     <section className="welcome">
       <h2>What would you like to know?</h2>
-      <p>I answer from the Alumnx Knowledge Base. If something is not in there, I tell you.</p>
+      <p>
+        I answer from the Alumnx Knowledge Base. If something is not in there, I tell you. With your resume I can also find
+        jobs for you.
+      </p>
       <ul>
         {EXAMPLES.map(({ topic, question }) => (
           <li key={topic}>

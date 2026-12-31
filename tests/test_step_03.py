@@ -23,11 +23,14 @@ COLUMNS = {
                  "sent_id", "answer_to"},
     "kb_sections": {"id", "version", "position", "heading", "text", "embedding", "keywords"},
     "profiles": {"visitor_id", "skills", "years", "level", "roles", "city", "updated_at"},
-    "job_needs": {"link", "must_have_skills", "nice_to_have_skills", "min_years", "level", "roles", "city", "read_at"},
+    "job_needs": {"link", "must_have_skills", "nice_to_have_skills", "min_years", "level", "roles", "city", "read_at",
+                  "work"},
     "job_matches": {"id", "message_id", "job_link", "title", "score", "skills_score", "experience_score",
-                    "role_score", "city_score", "missing_skills"},
+                    "role_score", "city_score", "missing_skills", "company", "place", "experience", "matched_skills",
+                    "reason"},
+    "resume_readings": {"fingerprint", "skills", "years", "level", "roles", "city", "read_at"},
     "model_calls": {"id", "conversation_id", "message_id", "step", "model", "input_tokens", "cached_tokens",
-                    "output_tokens", "cost_usd", "ms", "created_at"},
+                    "output_tokens", "cost_usd", "ms", "created_at", "visitor_id"},
     "feedback": {"id", "message_id", "source", "rating", "confidence", "created_at"},
 }
 LINK = "https://example.invalid/job"
@@ -183,6 +186,7 @@ class Step03(unittest.TestCase):
         self.add("job_needs", {"link": LINK}, "link")
         self.add("job_matches", {**MATCH, "message_id": self.message}, "id")
         self.add("model_calls", CALL, "id")
+        self.add("resume_readings", {"fingerprint": "test", "skills": [], "roles": []}, "fingerprint")
         self.add("feedback", {"message_id": self.message, "source": "human", "rating": "happy"}, "id")
         count_all = "select " + ", ".join(f"(select count(*) from {table})" for table in COLUMNS)
         self.assertNotIn(0, self.connection.execute(count_all).fetchone())

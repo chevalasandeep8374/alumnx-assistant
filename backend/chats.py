@@ -9,6 +9,8 @@ import database
 from settings import RECENT_MESSAGES, TITLE_LENGTH
 
 STEP = "step, model, input_tokens, output_tokens, cost_usd::float8 as cost_usd, ms"
+JOB = ("job_link as link, title, company, place, experience, score, skills_score, experience_score, role_score, city_score,"
+       " matched_skills, missing_skills, reason")
 
 
 def open_chat(visitor, chat, message, sent_id):
@@ -58,7 +60,21 @@ def saved_answer(rows, chat, message_id):
     answer = rows.execute(
         "select id as answer_id, text, answered, sources from messages where answer_to = %s", [message_id]
     ).fetchone()
-    return {**answer, **costs_of(rows, chat, message_id)} if answer else {}
+    if not answer:
+        return {}
+    return {**answer, "matches": matches_of(rows, chat)[answer["answer_id"]], **costs_of(rows, chat, message_id)}
+
+
+def matches_of(rows, chat):
+    """The jobs that were shown in a chat, sorted by the answer that they belong to."""
+    matches = rows.execute(
+        f"select message_id, {JOB} from job_matches where message_id in"
+        " (select id from messages where conversation_id = %s) order by id", [chat]
+    ).fetchall()
+    by_message = defaultdict(list)
+    for match in matches:
+        by_message[match.pop("message_id")].append(match)
+    return by_message
 
 
 def costs_of(rows, chat, message_id):
@@ -110,8 +126,17 @@ def said_before(conversation_id, message_id):
     return "\n".join(text for text, in rows)
 
 
-def save_answer(ids, text, topic, answered, sources):
-    """Save the answer. Return its id and the costs."""
+def take_over_costs(visitor, ids):
+    """The visitor's resume was read before this chat existed. The first job search after it gets that cost."""
+    with database.connect() as connection:
+        connection.execute(
+            "update model_calls set conversation_id = %(conversation_id)s, message_id = %(message_id)s"
+            " where visitor_id = %(visitor)s and message_id is null", {"visitor": visitor, **ids}
+        )
+
+
+def save_answer(ids, text, topic, answered, sources, matches=()):
+    """Save the answer and the jobs in it. Return its id and the costs."""
     with database.connect() as connection:
         rows = connection.cursor(row_factory=dict_row)
         answer = rows.execute(
@@ -119,6 +144,14 @@ def save_answer(ids, text, topic, answered, sources):
             " values (%s, 'assistant', %s, %s, %s, %s, %s) returning id as answer_id",
             [ids["conversation_id"], text, topic, answered, Jsonb(sources), ids["message_id"]]
         ).fetchone()
+        rows.executemany(
+            """
+            insert into job_matches (message_id, job_link, title, company, place, experience, score, skills_score,
+                                     experience_score, role_score, city_score, matched_skills, missing_skills, reason)
+            values (%(answer_id)s, %(link)s, %(title)s, %(company)s, %(place)s, %(experience)s, %(score)s, %(skills_score)s,
+                    %(experience_score)s, %(role_score)s, %(city_score)s, %(matched_skills)s, %(missing_skills)s, %(reason)s)
+            """, [{**answer, **match} for match in matches]
+        )
         return {**answer, **costs_of(rows, ids["conversation_id"], ids["message_id"])}
 
 
@@ -147,9 +180,11 @@ def read_chat(visitor, chat):
             " where conversation_id = %s order by id", [chat]
         ).fetchall()
         steps, total = steps_and_total(rows, chat)
+        matches = matches_of(rows, chat)
     for message in messages:
         if question := message.pop("answer_to"):
             message["steps"] = steps[question]
+            message["jobs"] = matches[message["id"]]
     return {**found, "messages": messages, "total": total}
 
 

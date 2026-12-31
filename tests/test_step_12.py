@@ -507,8 +507,10 @@ class Upload(test_step_08.OneConnection):
 
     def test_must_nothing_goes_into_a_log_or_onto_the_disk(self):
         global writes
-        large = word_file(paragraph("Meera Samplekar") + paragraph("meera@example.com") + paragraph(LONG + "Python SQL"),
-                          extra=os.urandom(3 * MB))
+        def large(number):  # a new text each time, because a resume that was read before is not read again
+            return word_file(paragraph("Meera Samplekar") + paragraph("meera@example.com") +
+                             paragraph(f"{LONG} Python SQL {number}"), extra=os.urandom(3 * MB))
+
         output = io.StringIO()
         handler, root = logging.StreamHandler(output), logging.getLogger()
         level = root.level
@@ -519,12 +521,12 @@ class Upload(test_step_08.OneConnection):
                 writes = []
                 with open(os.devnull, "w"):  # proves that the watcher works
                     pass
-                for content in (large, *map(file, RESUMES), file(WEB)[:-300], file("password.pdf"), file("scan.pdf")):
+                for content in (large(1), *map(file, RESUMES), file(WEB)[:-300], file("password.pdf"), file("scan.pdf")):
                     self.upload(content)
                 with mock.patch.object(profiles.gemini.database, "save_model_call", side_effect=ValueError("meera Python")):
-                    self.assertEqual(self.upload(large).status_code, 503)
+                    self.assertEqual(self.upload(large(2)).status_code, 503)
                 with mock.patch.object(profiles, "save", side_effect=ValueError("meera Python")):
-                    self.assertEqual(self.upload(large).status_code, 503)
+                    self.assertEqual(self.upload(large(3)).status_code, 503)
         finally:
             found, writes = writes, None
             root.removeHandler(handler)
@@ -537,17 +539,18 @@ class Upload(test_step_08.OneConnection):
                 self.assertNotIn(word, text)
 
     def test_must_only_the_profile_is_in_the_database(self):
-        def rows():
-            tables = [name for name, in self.db.execute("select tablename from pg_tables where schemaname = 'public'").fetchall()]
-            return {name: self.one(f'select count(*) from "{name}"')[0] for name in tables}
-
-        before = rows()
+        """The database marks every row with the transaction that wrote it last. So only our own rows are counted, also
+        while other tests or the live page write rows at the same time."""
         self.upload(file(FRESHER))
-        after = rows()
-        self.assertEqual({name: after[name] - before[name] for name in after if after[name] != before[name]},
-                         {"visitors": 1, "profiles": 1, "model_calls": 1})
-        call = self.one("select step, model, input_tokens, output_tokens, cost_usd > 0 from model_calls order by id desc limit 1")
-        self.assertEqual(call, ("profile", "gemini-3.1-flash-lite", 1000, 100, True))
+        tables = [name for name, in self.db.execute("select tablename from pg_tables where schemaname = 'public'").fetchall()]
+        ours = {name: self.one(f'select count(*) from "{name}" where xmin = pg_current_xact_id()::xid')[0] for name in tables}
+        self.assertEqual({name: count for name, count in ours.items() if count},
+                         {"visitors": 1, "profiles": 1, "resume_readings": 1, "model_calls": 1})
+        self.assertEqual(self.one("select skills, years::float8, level, roles, city from resume_readings"
+                                  " where xmin = pg_current_xact_id()::xid"), tuple(self.saved()[0].values()))
+        calls = self.db.execute("select step, model, input_tokens, output_tokens, cost_usd > 0 from model_calls"
+                                " where visitor_id = %s", [self.browser.cookies["visitor"]]).fetchall()
+        self.assertEqual(calls, [("profile", "gemini-3.1-flash-lite", 1000, 100, True)])
 
     def test_must_gemini_problems_have_their_own_words(self):
         self.upload(file(FRESHER))

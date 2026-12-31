@@ -64,8 +64,10 @@ class BudgetUsedUp(Unavailable):
     for_visitor = "The monthly budget for AI answers is used up. It starts again on the 1st."
 
 
-def generate(step, instructions, text, schema=None, thinking=THINKING, conversation_id=None, message_id=None):
-    """Return text, or an object of the given pydantic class.
+def generate(step, instructions, text, schema=None, thinking=THINKING, **ids):
+    """Return text, or an object of the given pydantic class. 
+
+    The ids say who gets the cost: conversation_id with message_id, or visitor_id when there is no chat yet.
 
     Instructions and text travel separately, because the text is data and must not give orders.
     """
@@ -91,10 +93,10 @@ def generate(step, instructions, text, schema=None, thinking=THINKING, conversat
             raise GeminiError("Gemini sent an empty answer")
         return schema.model_validate_json(reply.text) if schema else reply.text
 
-    return _call(step, MODEL, send, read, conversation_id, message_id, LONGEST_WAIT_FOR_A_TURN_SECONDS)
+    return _call(step, MODEL, send, read, ids, LONGEST_WAIT_FOR_A_TURN_SECONDS)
 
 
-def embed(step, text, document_title=None, conversation_id=None, message_id=None):
+def embed(step, text, document_title=None, **ids):
     """Return 768 numbers for one text: a document when it has a title, otherwise a visitor's question."""
     if document_title is None:
         prompt = f"task: search result | query: {text}"
@@ -112,7 +114,7 @@ def embed(step, text, document_title=None, conversation_id=None, message_id=None
         return numbers
 
     patience = LONGEST_WAIT_FOR_A_TURN_SECONDS if document_title is None else LONGEST_WAIT_WHILE_LOADING_SECONDS
-    return _call(step, EMBEDDING_MODEL, send, read, conversation_id, message_id, patience)
+    return _call(step, EMBEDDING_MODEL, send, read, ids, patience)
 
 
 def budget():
@@ -141,7 +143,7 @@ def cost_usd(model, input_tokens, cached_tokens, output_tokens):
     return total / 1_000_000
 
 
-def _call(step, model, send, read, conversation_id, message_id, patience):
+def _call(step, model, send, read, ids, patience):
     """Send one request, read the reply, and save the row whatever happens."""
     started = time.perf_counter()
     reply = None
@@ -154,8 +156,9 @@ def _call(step, model, send, read, conversation_id, message_id, patience):
     finally:
         input_tokens, cached_tokens, output_tokens = _tokens(reply)
         database.save_model_call({
-            "conversation_id": conversation_id,
-            "message_id": message_id,
+            "conversation_id": None,
+            "message_id": None,
+            **ids,
             "step": step,
             "model": model,
             "input_tokens": input_tokens,

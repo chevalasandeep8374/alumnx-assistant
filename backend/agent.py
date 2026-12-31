@@ -1,4 +1,5 @@
-"""The agent: one box for each part of the route in CLAUDE.md. The boxes of lane A are in answer.py.
+"""The agent: one box for each part of the route in CLAUDE.md. The boxes of lane A are in answer.py, those of lane B in
+matching.py.
 
 Draw it from the project root: backend\\.venv\\Scripts\\python backend\\agent.py
 Paste the output into https://mermaid.live to see the picture.
@@ -16,6 +17,8 @@ import chats
 import guard
 from answer import LANE_A, LaneA, with_contact
 from gemini import BudgetUsedUp, GeminiError, TooManyRequests, Unavailable
+from jobs import JobsError
+from matching import LANE_B
 from recall import answer_from_chat
 from search import all_sections
 from understand import ASK_BACK, Understood, route, understand
@@ -30,10 +33,7 @@ GREETING = "Happy to help! You can ask me about our programs, fees, dates, place
 OFF_TOPIC = "I can only help with Alumnx AI Labs, careers in AI and jobs. What would you like to know about those?"
 HUMAN = "I am an AI assistant, so I cannot solve this myself."
 SORRY = "I am sorry about that."
-JOBS_SOON = (
-    "I cannot search for jobs yet. Soon you can upload your resume here, and I will recommend jobs that fit you. "
-    "Until then, you can ask me about our programs or a career in AI."
-)
+NO_PORTAL = (503, "The jobs portal does not answer at the moment. Please try again in a minute.")
 
 
 class State(LaneA, total=False):
@@ -46,6 +46,7 @@ class State(LaneA, total=False):
     error: tuple  # the status and the text for the visitor, when we stop early
     understood: Understood
     lane: str
+    matches: list  # the jobs that lane B recommends
     answer_id: int
     steps: list  # what every step cost
     chat_total: dict
@@ -72,14 +73,11 @@ def choose_lane(state):
     return {"lane": route(state["understood"])}
 
 
-def lane_b(state):
-    return {"text": JOBS_SOON}
-
-
 def reply_and_record(state):
     text = state.get("text") or ready_text(state["lane"], state["understood"])
     topic = state["understood"].topic
-    saved = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []))
+    matches = state.get("matches", [])
+    saved = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []), matches)
     return {"text": text, **saved}
 
 
@@ -113,7 +111,7 @@ def build():
     graph.add_node("understand", understand_message)
     graph.add_node("route", choose_lane)
     graph.add_node("lane A", LANE_A)
-    graph.add_node("lane B", lane_b)
+    graph.add_node("lane B", LANE_B)
     graph.add_node("about this chat", answer_from_chat)
     graph.add_node("reply and record", reply_and_record)
 
@@ -165,12 +163,14 @@ def friendly(error):
         return 503, with_contact(error.for_visitor, all_sections())  # here "try again" would not help
     if isinstance(error, Unavailable):
         return 429 if isinstance(error, TooManyRequests) else 503, error.for_visitor
+    if isinstance(error, JobsError):
+        return NO_PORTAL
     return TRY_AGAIN
 
 
 def reason(error):
     """Describe an error for the log. Only our own errors are quoted, because others can hold private text."""
-    if isinstance(error, GeminiError):
+    if isinstance(error, (GeminiError, JobsError)):
         return str(error)
     ours = [frame for frame in traceback.extract_tb(error.__traceback__)
             if Path(frame.filename).parent == Path(__file__).parent]

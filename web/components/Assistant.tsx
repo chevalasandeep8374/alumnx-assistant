@@ -204,6 +204,7 @@ function withReply(talk: Talk, reply: Reply): Talk {
     text: reply.answer,
     created_at: new Date().toISOString(),
     sources: reply.sources,
+    jobs: reply.jobs,
     steps: reply.steps,
   };
   return { ...talk, messages: [...talk.messages, answer], total: reply.chat_total, waiting: false };

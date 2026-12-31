@@ -88,6 +88,7 @@ def send_message(new: NewMessage, request: Request, response: Response):
         "answer": state["text"],
         "answered": state.get("answered"),  # null: no question about Alumnx, or we could not check
         "sources": state.get("sources", []),
+        "jobs": state.get("matches", []),
         "steps": state["steps"],
         "total": chats.total_of(state["steps"]),
         "chat_total": state["chat_total"],

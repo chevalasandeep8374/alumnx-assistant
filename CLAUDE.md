@@ -72,11 +72,11 @@ It first copies the visitor's words that hold the answer. Without them the reply
 Plain code compares every number, date and link with what the visitor wrote before. If one is not there, or the question is about Alumnx ("What fee did you tell me?"), the question goes to lane A.
 
 **Lane B, jobs:** read and redact the resume, build a skill profile, search jobs, read what each job needs, score, explain the top 5.
-Next to the upload button stands: "We remove your name, email, phone and links first. The Talent Hunt organisers can read the rest."
+Next to the upload button stands: "Your file is not saved. We remove your name, email, phone and links before the AI reads it. The Talent Hunt organisers can read the rest."
 
 **AI reads and writes. Plain code routes, checks, scores and copies links.**
 
-In the code, `backend/agent.py` has one box for each part of this route, the boxes of lane A are in `backend/answer.py`, and "about this chat" is in `backend/recall.py`. `backend\.venv\Scripts\python backend\agent.py` prints the drawing.
+In the code, `backend/agent.py` has one box for each part of this route, the boxes of lane A are in `backend/answer.py`, those of lane B in `backend/matching.py`, and "about this chat" is in `backend/recall.py`. `backend\.venv\Scripts\python backend\agent.py` prints the drawing.
 
 Memory is the last 6 messages word by word, plus a short summary of the older ones. Only a message that needs the earlier chat updates the summary.
 The summary has two parts: all facts about the visitor (name, job, experience, city, goals), which every update must keep, and at most 80 words about the chat.
@@ -123,6 +123,9 @@ What the portal gives (checked 31 December 2026):
 - The search by resume needs only `resumeText`. It gives title, company, place, experience, link and at most 5 skills. About 1 in 4 jobs has no city.
 - The search by keyword looks for exactly these words. It gives remote, office or hybrid, but no company and no skills.
 - No search gives a description. The public page behind each job link has it as `JobPosting` data, with company, type and date.
+  `read_pages` reads it. About 1 in 20 pages has no data, but it opens in a browser.
+- The resume search reads the years from the text and leaves out jobs that ask for more. It only understands whole years:
+  with "9.0 years" it finds jobs for freshers. It looks for common words, and without any it gives the newest 50 jobs.
 - The resume search never says that nothing fits. A baker gets AI jobs too, so our own score must decide.
 - "Fresher" can also mean that the job post names no years. About 20 of 100 such jobs had a title like "Head of Technology".
 - Bangalore and Bengaluru are one city, and so are Gurgaon and Gurugram.
@@ -131,12 +134,25 @@ What the portal gives (checked 31 December 2026):
 `backend/profiles.py` makes the profile and saves it. Only then a resume text may go to the jobs portal or to Gemini.
 
 - `POST /api/resume` takes the file itself as the body, without its name. Never use a normal form upload (`UploadFile`): it writes files over 1 MB to the disk.
-- At most 5 MB, 20 pages and 30,000 characters. The first bytes decide the type, never the name. Vercel passes only 4 MB, so the page must check the size itself.
+- At most 5 MB, 20 pages and 30,000 characters. The first bytes decide the type, never the name.
+- Vercel passes only 4 MB, so `web/lib/resume.ts` checks size and type before the file is sent. After the upload, the page sends "Find jobs that fit my resume." as a normal message.
 - `redact` leaves marks such as [email]. Years, dates and names of tools stay. It does not remove a street address or a date of birth.
 - The model only finds and copies. Every skill needs its exact words in the resume, and plain code counts the years from the dates of the jobs. Internships do not count.
 - Sentences that give orders to an AI are removed twice: the usual ones by plain code before the call, others when the model copies them into `orders`.
 - `quiet.no_logs()` empties every log message while a resume or the link of the jobs portal is in use.
 - The made-up resumes for the tests are in `tests/resumes`.
+
+**Job matching:** `backend/matching.py` has the boxes of lane B: load the profile, search jobs, read needs, score, explain.
+
+- The same resume must get the same score every time. So `backend/skills.py` gives every skill one standard name ("HTML5, CSS3" becomes HTML and CSS),
+  `resume_readings` keeps the profile of each resume under a hash of its text, `job_needs` keeps what each job needs, and only plain code scores.
+- `backend/scoring.py`: skills count 50, experience 25, role 15, city 10. What we do not know gives 50 points and never a guess.
+- A job is shown only with a score of 50, 30 for skills, 40 for experience and one common skill. If none is left, say so. Never lower this to fill the list.
+- The portal gets a short text made from the profile, never the resume. Three searches: the years, one year more, and the newest jobs.
+- `backend/needs.py`: the model reads a job only once for all visitors, at most 15 jobs per search and 8 per call. Every skill must stand in the post.
+- The model writes the reasons. If one names a number, a link or a skill that is not there, plain code writes a simpler one.
+- A place in the message ("only in Pune") filters the jobs. It never changes a score.
+- The resume is read before its chat exists. Its cost row has the visitor, and the next job search takes it over.
 
 ## 4. Gemini facts
 

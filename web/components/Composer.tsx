@@ -1,4 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import Upload from "./Upload";
 
 const MAX_LENGTH = 2000; // the same as MAX_MESSAGE_LENGTH in backend/settings.py
 const SHOW_COUNT_FROM = 1800;
@@ -10,6 +11,7 @@ type Props = {
 
 export default function Composer({ blocked, onSend }: Props) {
   const [text, setText] = useState("");
+  const [uploading, setUploading] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const length = text.trim().length;
   const tooLong = length > MAX_LENGTH;
@@ -21,7 +23,7 @@ export default function Composer({ blocked, onSend }: Props) {
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (blocked || !length || tooLong) return;
+    if (blocked || uploading || !length || tooLong) return;
     onSend(text.trim());
     setText("");
     field.current?.focus();
@@ -50,11 +52,12 @@ export default function Composer({ blocked, onSend }: Props) {
       <p id="count" role="status">
         {length > SHOW_COUNT_FROM && `${length} of ${MAX_LENGTH}${tooLong ? ": please make it shorter" : ""}`}
       </p>
-      <button type="submit" aria-label="Send" disabled={blocked || !length || tooLong}>
+      <button className="send" type="submit" aria-label="Send" disabled={blocked || uploading || !length || tooLong}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 12h15M13 6l6 6-6 6" />
         </svg>
       </button>
+      <Upload blocked={blocked} busy={uploading} setBusy={setUploading} onSend={onSend} />
     </form>
   );
 }
