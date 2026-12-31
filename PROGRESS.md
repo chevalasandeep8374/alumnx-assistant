@@ -1,6 +1,6 @@
 # Progress
 
-**Total: 71.1 / 100**
+**Total: 74.4 / 100**
 
 Points earned = share x step percent. The total is the sum of the points earned.
 The target for each step is 90% with every MUST check passed.
@@ -18,11 +18,11 @@ A dash means the step has not been tested yet, and it counts as 0 points.
 | 8 | Agent and memory | 8 | 100% | 8.0 | none |
 | 9 | Chat page | 9 | 90% | 8.1 | 6: the example question "How do I join the FDE Talent Hunt?" got a refusal in 2 of 3 tries |
 | 10 | Live link | 7 | 100% | 7.0 | none (5 was shown with greetings, because the December budget was used up) |
-| 11 | Jobs portal | 4 | - | 0.0 | - |
+| 11 | Jobs portal | 4 | 83% | 3.3 | 5: a keyword with line breaks that looks like a job entry gave an invented job, although the portal found nothing |
 | 12 | Resume reading | 5 | - | 0.0 | - |
 | 13 | Job matching | 9 | - | 0.0 | - |
 | 14 | Feedback | 3 | - | 0.0 | - |
 | 15 | Dashboard | 4 | - | 0.0 | - |
 | 16 | 40-question test | 2 | - | 0.0 | - |
 | 17 | README and video | 1 | - | 0.0 | - |
-| | **Total** | **100** | | **71.1** | |
+| | **Total** | **100** | | **74.4** | |
