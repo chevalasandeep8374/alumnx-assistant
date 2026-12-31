@@ -14,15 +14,19 @@ from pydantic import BaseModel, Field
 
 import agent
 import chats
+import dashboard
 import feedback
 import guard
+import login
 import profiles
 from gemini import GeminiError
 from resume import TOO_LARGE, ResumeError
-from settings import COOKIE_SECONDS, MAX_RESUME_BYTES
+from settings import COOKIE_SECONDS, LOGIN_SECONDS, MAX_RESUME_BYTES
 from understand import SENTIMENTS
 
 COOKIE = "visitor"
+TEAM_COOKIE = "dashboard"
+TEAM_PATH = "/api/dashboard"  # the browser sends the cookie of the team only to these addresses
 HEALTH = "/api/health"
 NO_SUCH_ANSWER = (404, "This answer does not exist.")
 NOT_FROM_THE_PAGE = (403, "Please use the web page of the Alumnx Assistant.")
@@ -41,6 +45,10 @@ class NewMessage(BaseModel):
 
 class Choice(BaseModel):
     rating: Literal[*SENTIMENTS]  # the same three words for the visitor and for the AI
+
+
+class Login(BaseModel):
+    password: str
 
 
 @app.middleware("http")
@@ -66,7 +74,8 @@ async def only_our_page(request, call_next):
 
 
 @app.exception_handler(ResumeError)
-def unusable_file(request, error):
+@app.exception_handler(login.LoginError)
+def explained(request, error):
     return refusal(error.status, error.for_visitor)
 
 
@@ -141,6 +150,35 @@ def read_resume(request: Request, response: Response, file: Annotated[bytes, Dep
     visitor, profile = profiles.save_from_file(file, visitor_of(request))
     give_cookie(response, visitor)
     return profile
+
+
+def team_only(request: Request):
+    login.check(request.cookies.get(TEAM_COOKIE, ""))
+
+
+@app.post(f"{TEAM_PATH}/login")
+def log_in(typed: Login, request: Request, response: Response):
+    value = login.log_in(typed.password, address_of(request))
+    response.set_cookie(
+        TEAM_COOKIE, value, max_age=LOGIN_SECONDS, path=TEAM_PATH, httponly=True, secure=in_production(), samesite="strict"
+    )
+    return {"status": "ok"}
+
+
+@app.post(f"{TEAM_PATH}/logout")
+def log_out(response: Response):
+    response.delete_cookie(TEAM_COOKIE, path=TEAM_PATH, httponly=True, secure=in_production(), samesite="strict")
+    return {"status": "ok"}
+
+
+@app.get(TEAM_PATH, dependencies=[Depends(team_only)])
+def read_dashboard():
+    return dashboard.overview()
+
+
+@app.get(f"{TEAM_PATH}/chats/{{chat_id}}", dependencies=[Depends(team_only)])
+def read_any_chat(chat_id: UUID):
+    return dashboard.read_chat(chat_id) or refusal(*agent.NO_SUCH_CHAT)
 
 
 def refusal(status, text):

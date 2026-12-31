@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from "react";
-import { count, day, dollars } from "@/lib/format";
+import { useEffect, useRef, useState } from "react";
+import { count, dollars } from "@/lib/format";
 import type { Ratings } from "@/lib/ratings";
 import type { Talk } from "./Assistant";
-import Bubble from "./Bubble";
 import Composer from "./Composer";
+import Feedback from "./Feedback";
 import Logo from "./Logo";
+import Messages from "./Messages";
 
 const EXAMPLES = [
   { topic: "Fees", question: "What does the AI FDE Accelerator cost?" },
@@ -58,16 +59,7 @@ export default function Conversation({ talk, ratings, onBack, onSend, onSendAgai
       <div className="messages" role="log" aria-label="Messages" tabIndex={0}>
         {!talk && <p className="quiet">Loading this chat…</p>}
         {talk && !messages.length && <Welcome onAsk={onSend} />}
-        {messages.map((message, number) => {
-          const today = day(message.created_at);
-          const before = messages[number - 1];
-          return (
-            <Fragment key={message.id}>
-              {(!before || day(before.created_at) !== today) && <p className="day">{today}</p>}
-              <Bubble message={message} ratings={ratings} />
-            </Fragment>
-          );
-        })}
+        <Messages messages={messages} underAnswer={(answer) => <Feedback message={answer} ratings={ratings} />} />
         {waiting && <Typing />}
         {talk?.problem && (
           <div className="problem" role="alert">

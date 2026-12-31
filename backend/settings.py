@@ -81,6 +81,16 @@ TITLE_LENGTH = 50
 
 COOKIE_SECONDS = 365 * 24 * 3600
 
+# The dashboard. After 5 wrong passwords an address has to wait. The second limit counts all addresses together. It is
+# higher, because it also keeps out the team for some minutes. Whoever is logged in already stays in.
+LOGIN_SECONDS = 12 * 3600
+LOGIN_WINDOW_SECONDS = 900
+TRIES_PER_ADDRESS = 5
+TRIES_FROM_ALL = 30
+TIME_ZONE = "Asia/Kolkata"  # a day of the dashboard is a day in India
+DAYS_SHOWN = 30
+CHATS_LISTED = 100
+
 KNOWLEDGE_BASE_URL = (
     "https://docs.google.com/document/d/12lz4L7rbOod86ouZ_ir5pd_uwySbnuw6uUKwNaZcd84/export?format=md"
 )

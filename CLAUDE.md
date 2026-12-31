@@ -167,6 +167,22 @@ What the portal gives (checked 31 December 2026):
 - The page never shows the AI rating to the visitor.
 - `web/lib/ratings.ts` keeps the choices beside the chats, because a new answer replaces its chat in the page.
 
+**The dashboard:** the page `/dashboard` is for the Alumnx team, not for developers. `backend/dashboard.py` counts, `backend/login.py` guards,
+and `web/components/dashboard` shows. The page for visitors does not link to it.
+
+- Every number is counted by the database when the page opens. Nothing is stored twice.
+- A question is a message from a visitor. The share of answered questions counts only those where `answered` is true or false.
+- Only `answered = false` is a question that we could not answer. They are sorted by topic, and the same words count as one question.
+- Cost counts only for calls with a chat or a visitor. Our own tests, the set-up and deleted chats stand in one separate line.
+- "Human Provided" and "AI Evaluated" are always two groups. A chat shows the newest rating of each kind.
+- A day is a day in India. The charts per day show at most 30 days, and the list shows the newest 100 chats.
+- The login needs `DASHBOARD_PASSWORD` on Render. Without it nobody gets in. The cookie holds only its end (12 hours) and a signature,
+  and the key of the signature holds the password, so a new password ends every login.
+- After 5 wrong passwords an address waits 15 minutes, and after 30 from all addresses together everybody waits. A try counts before it is
+  compared. This is counted in memory, one more reason for only one backend process.
+- Every chart in `Charts.tsx` has a title, a text for "no data" and its numbers as a table. The colours are checked for colour-blind readers.
+- `web/tests/dashboard-data.mjs` holds the made-up numbers of the browser tests. A backend test compares their form with the real ones.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.

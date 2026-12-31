@@ -48,7 +48,39 @@ export type Reply = {
   chat_total: Total;
 };
 
-type Kind = "offline" | "waking" | "missing" | "refused" | "working";
+/** What the dashboard of the Alumnx team shows. Every number comes from the database. */
+export type Sentiment = Record<Rating, number>;
+export type Question = { text: string; times: number; chat_id: string; asked_at: string };
+export type Usage = { calls: number } & Total;
+export type Overview = {
+  numbers: {
+    chats: number;
+    questions: number;
+    without_reply: number;
+    about_alumnx: number; // the questions that we could check
+    answered: number;
+    cost_usd: number;
+    other_cost_usd: number; // our own tests, the set-up and deleted chats
+    cost_per_question: number | null;
+  };
+  unanswered: { topic: string; times: number; questions: Question[] }[];
+  topics: { topic: string; questions: number }[];
+  sentiment: { human: Sentiment | null; ai: Sentiment | null; both: number; same: number };
+  steps: ({ step: string } & Usage)[];
+  days: ({ day: string } & Usage)[];
+  chats: TeamRow[];
+};
+export type TeamRow = ChatRow & {
+  questions: number;
+  topic: string | null;
+  human: Rating | null;
+  ai: Rating | null;
+  cost_usd: number;
+};
+export type TeamMessage = Message & { ai_rating: Rating | null };
+export type TeamChat = Chat & { messages: TeamMessage[] };
+
+type Kind = "offline" | "waking" | "missing" | "login" | "refused" | "working";
 
 const OFFLINE = "No connection. Please check your internet.";
 const WAKING = "The assistant is waking up. This can take up to a minute.";
@@ -89,6 +121,16 @@ export function sendMessage({ text, sent_id }: Message, chatId: string | null, t
   const body = JSON.stringify({ text, sent_id, chat_id: chatId });
   return persistently(() => call<Reply>("messages", { method: "POST", body }), tell);
 }
+
+export const readOverview = (signal: AbortSignal) => call<Overview>("dashboard", { signal });
+
+export const readAnyChat = (id: string, signal: AbortSignal) =>
+  call<TeamChat>(`dashboard/chats/${encodeURIComponent(id)}`, { signal });
+
+export const logIn = (password: string) =>
+  call<unknown>("dashboard/login", { method: "POST", body: JSON.stringify({ password }) });
+
+export const logOut = () => call<unknown>("dashboard/logout", { method: "POST" });
 
 /** Save what the visitor thinks of an answer. "keepalive": it arrives also when the visitor leaves the page at once. */
 export function rateAnswer(id: Message["id"], rating: Rating, tell: Tell) {
@@ -152,6 +194,7 @@ async function call<T>(path: string, options: RequestInit): Promise<T> {
   if (body === null || !ours) throw waking();
   lastReplyAt = Date.now();
   if (response.ok) return body;
+  if (response.status === 401) throw new Problem("login", body.error);
   if (response.status === 404 || !explained) throw new Problem("missing", MISSING);
   throw new Problem(response.status === 409 ? "working" : "refused", body.error, body.chat_id ?? null);
 }
@@ -191,7 +234,7 @@ export function keepTrying<T>(
       if (stop.signal.aborted) return;
       const problem = error as Problem;
       tell(problem.kind === "waking" ? noReply() : problem);
-      if (problem.kind !== "missing") timer = setTimeout(attempt, NEXT_TRY_MS);
+      if (problem.kind !== "missing" && problem.kind !== "login") timer = setTimeout(attempt, NEXT_TRY_MS);
     }
   }
 

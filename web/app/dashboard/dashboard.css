@@ -1,0 +1,417 @@
+/* The page for the Alumnx team. The colours of the charts were checked for colour-blind readers. */
+.dashboard {
+  --blue: #257de0;
+  --grey: #98918b;
+  --bad: #d23b3c;
+  --axis: #c2b9b0;
+  min-height: 100%;
+}
+
+.dashboard > .top {
+  background: var(--navy);
+  color: #fff;
+}
+
+.dashboard > .top div {
+  flex: 1;
+}
+
+.dashboard > .top button {
+  padding: 7px 14px;
+  border: 1px solid #fff;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.dashboard > .top :focus-visible {
+  outline-color: #fff;
+}
+
+.dashboard main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.card {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.card h2 {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.card h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dashboard .help {
+  max-width: 90ch;
+  color: var(--quiet);
+  font-size: 14px;
+}
+
+.card h2 + .help {
+  margin: 4px 0 18px;
+}
+
+.empty {
+  margin-top: 10px;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--page);
+  color: var(--quiet);
+}
+
+.dashboard a {
+  color: var(--orange-dark);
+}
+
+/* 1. The four numbers */
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* The number stands above its name, so all four numbers are in one line, also below a long name. */
+.numbers .card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+}
+
+.numbers dt + dd {
+  order: -1;
+  color: var(--navy);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.numbers dt {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.numbers dd {
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+/* 2. Questions we could not answer: one row per topic */
+
+.missing,
+.missing ul {
+  list-style: none;
+}
+
+.missing > li {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 6px 24px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.missing > li:last-child {
+  padding-bottom: 0;
+}
+
+.missing h3 {
+  font-size: 18px;
+}
+
+.missing h3 span {
+  display: block;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.missing ul li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+  padding: 5px 0;
+}
+
+.missing ul a {
+  overflow-wrap: anywhere;
+}
+
+.missing ul span {
+  flex: none;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.missing b {
+  margin-right: 8px;
+  color: var(--navy);
+  font-weight: 500;
+}
+
+/* The charts */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+
+figure {
+  min-width: 0;
+}
+
+.chart {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* The icons of the chat page are drawn with lines, but the bars and texts of a chart are not. */
+.chart svg {
+  stroke: none;
+  stroke-width: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  color: var(--quiet);
+  font-size: 13px;
+  list-style: none;
+}
+
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+
+.agree {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.agree strong {
+  margin-right: 8px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.pair + .help {
+  margin-top: 22px;
+}
+
+/* 6. The chats. The link covers its whole row, so a click anywhere opens the chat. */
+
+.chats {
+  font-size: 14px;
+}
+
+.chats th,
+.chats td {
+  padding: 11px 0 11px 18px;
+  text-align: left;
+}
+
+.chats th:first-child {
+  padding-left: 0;
+  white-space: normal;
+}
+
+.chats thead th {
+  border-top: 0;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.chats td {
+  white-space: nowrap;
+}
+
+.chats th:nth-child(5),
+.chats td:nth-child(5) {
+  text-align: right;
+}
+
+.chats tbody tr {
+  position: relative;
+}
+
+.chats tbody tr:hover {
+  background: #faf6f2;
+}
+
+.chats a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* One chat, only to read */
+
+.one-chat h2 {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--page);
+}
+
+.two-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.two-ratings dt {
+  color: var(--quiet);
+}
+
+.two-ratings dd {
+  margin-right: 14px;
+  font-weight: 500;
+}
+
+/* The login */
+
+.login {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 380px);
+  margin: 8vh auto 0;
+}
+
+.login h2 + .help {
+  margin: 0 0 6px;
+}
+
+.login label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.login input {
+  padding: 11px 14px;
+  border: 1px solid #8b8580;
+  border-radius: 12px;
+  color: inherit;
+  font: inherit;
+}
+
+.login button {
+  padding: 11px;
+  border-radius: 12px;
+  background: var(--orange);
+  font-weight: 600;
+}
+
+.login button:disabled {
+  background: var(--line);
+}
+
+.login [role="alert"] {
+  color: var(--red);
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .card {
+    padding: 18px 16px;
+  }
+
+  .dashboard main {
+    padding: 14px 12px 32px;
+    gap: 14px;
+  }
+
+  .dashboard > .top p {
+    display: none;
+  }
+
+  .numbers dt + dd {
+    font-size: 26px;
+  }
+
+  .missing > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .missing h3 span {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  .missing ul li {
+    flex-direction: column;
+  }
+
+  .transcript {
+    padding: 10px;
+  }
+
+  /* Each chat becomes a small block with the names of the columns beside the values. */
+  .chats thead {
+    display: none;
+  }
+
+  .chats tbody tr {
+    display: block;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .chats th,
+  .chats td,
+  .chats td:nth-child(5) {
+    display: block;
+    padding: 1px 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .chats td::before {
+    content: attr(data-name) ": ";
+    color: var(--quiet);
+  }
+}

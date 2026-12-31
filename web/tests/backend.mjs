@@ -1,6 +1,7 @@
 // A made-up backend with the same addresses and replies as backend/main.py. The text of a message chooses what happens.
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { OVERVIEWS, PASSWORDS, WAIT, openChat } from "./dashboard-data.mjs";
 
 const ANSWERS = {
   html: '<img src=x onerror="window.hacked = true"><b>bold</b> <script>window.hacked = true</script>',
@@ -59,12 +60,30 @@ async function answer(text, sent_id, chat) {
   return result(chat.messages.at(-1));
 }
 
+// The team: the cookie holds the name of the numbers that the page gets. Like the real one, it is only for these addresses.
+function dashboard(path, cookies, body) {
+  const cookie = (value, more = "") => `dashboard=${value}; HttpOnly; Path=/api/dashboard; SameSite=strict${more}`;
+  if (path === "/login") {
+    const { password } = JSON.parse(body);
+    if (password === "many tries") return [429, { error: WAIT }];
+    const name = PASSWORDS[password];
+    return name ? [200, { status: "ok" }, cookie(name)] : [401, { error: "This password is wrong." }];
+  }
+  if (path === "/logout") return [200, { status: "ok" }, cookie("", "; Max-Age=0")];
+  const overview = OVERVIEWS[cookies?.match(/dashboard=(\w+)/)?.[1]];
+  if (!overview) return [401, { error: "Please log in." }];
+  if (!path) return [200, overview];
+  const chat = openChat(path.slice("/chats/".length), STEPS, SOURCES);
+  return chat ? [200, chat] : [404, { error: "This chat does not exist." }];
+}
+
 async function handle(request, body) {
   if (request.headers["x-page-secret"] !== process.argv[3]) return [403, { error: "Please use the web page." }];
   const cookie = request.headers.cookie?.match(/visitor=([\w-]+)/)?.[1];
   const visitor = visitors.has(cookie) ? cookie : randomUUID();
   const chats = visitors.get(cookie) ?? [];
   const path = request.url.replace("/api/", "");
+  if (path.startsWith("dashboard")) return dashboard(path.slice("dashboard".length), request.headers.cookie, body);
   if (path === "health") return [200, { status: "ok" }];
   if (path === "uploads") return [200, uploads];
   if (path === "resume") {
@@ -118,6 +137,7 @@ createServer(async (request, response) => {
   let body = "";
   for await (const part of request) body += part;
   const [status, reply, visitor] = await handle(request, body);
-  if (visitor) response.setHeader("set-cookie", `visitor=${visitor}; HttpOnly; Path=/; SameSite=lax`);
+  const cookie = visitor?.includes("=") ? visitor : visitor && `visitor=${visitor}; HttpOnly; Path=/; SameSite=lax`;
+  if (cookie) response.setHeader("set-cookie", cookie);
   response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(reply));
 }).listen(Number(process.argv[2]), "127.0.0.1");
