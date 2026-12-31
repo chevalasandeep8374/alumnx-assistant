@@ -16,6 +16,7 @@ import {
   readChat,
   sendMessage,
 } from "@/lib/api";
+import { useRatings } from "@/lib/ratings";
 import { forget, remember, unanswered } from "@/lib/unanswered";
 import ChatList from "./ChatList";
 import Conversation from "./Conversation";
@@ -42,6 +43,7 @@ export default function Assistant() {
   const [talks, setTalks] = useState<Record<string, Talk>>({});
   const [newChats, setNewChats] = useState(0); // counts them, so each new chat starts with an empty text field
   const [trouble, setTrouble] = useState<Problem | null>(null);
+  const ratings = useRatings(report);
   const onTheWay = useRef(new Map<string, Set<string>>()); // each message that waits for its answer -> where it is shown
 
   useEffect(() => keepTrying(listChats, setChats, report), []);
@@ -164,6 +166,7 @@ export default function Assistant() {
       <Conversation
         key={talk?.key ?? selected}
         talk={talk}
+        ratings={ratings}
         onBack={chats?.length ? () => open(null) : null}
         onSend={(text) => talk && send(text, talk)}
         onSendAgain={() => talk && deliver(selected ?? NEW, talk)}

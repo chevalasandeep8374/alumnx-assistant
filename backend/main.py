@@ -5,7 +5,7 @@ backend\\.venv\\Scripts\\python -m uvicorn main:app --app-dir backend
 
 import hmac
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Request, Response
@@ -14,14 +14,17 @@ from pydantic import BaseModel, Field
 
 import agent
 import chats
+import feedback
 import guard
 import profiles
 from gemini import GeminiError
 from resume import TOO_LARGE, ResumeError
 from settings import COOKIE_SECONDS, MAX_RESUME_BYTES
+from understand import SENTIMENTS
 
 COOKIE = "visitor"
 HEALTH = "/api/health"
+NO_SUCH_ANSWER = (404, "This answer does not exist.")
 NOT_FROM_THE_PAGE = (403, "Please use the web page of the Alumnx Assistant.")
 ONE_FILE = {"requestBody": {"required": True, "content": {  # so that /docs shows a button to choose a file
     "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
@@ -34,6 +37,10 @@ class NewMessage(BaseModel):
     text: str
     chat_id: UUID | None = None  # empty for a new chat
     sent_id: UUID = Field(default_factory=uuid4)  # the page's own id, so the same message sent again is recognised
+
+
+class Choice(BaseModel):
+    rating: Literal[*SENTIMENTS]  # the same three words for the visitor and for the AI
 
 
 @app.middleware("http")
@@ -107,6 +114,13 @@ def list_chats(request: Request, response: Response):
 def read_chat(chat_id: UUID, request: Request):
     chat = chats.read_chat(visitor_of(request), chat_id)
     return chat or refusal(*agent.NO_SUCH_CHAT)
+
+
+@app.put("/api/messages/{message_id}/rating")
+def rate_answer(message_id: int, choice: Choice, request: Request):
+    """The visitor can change the choice as often as they like. Only the last one is kept."""
+    saved = feedback.rate(visitor_of(request), message_id, choice.rating)
+    return choice if saved else refusal(*NO_SUCH_ANSWER)
 
 
 async def whole_file(request: Request):

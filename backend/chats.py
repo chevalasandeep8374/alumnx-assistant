@@ -6,6 +6,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 import database
+import feedback
 from settings import RECENT_MESSAGES, TITLE_LENGTH
 
 STEP = "step, model, input_tokens, output_tokens, cost_usd::float8 as cost_usd, ms"
@@ -144,15 +145,19 @@ def take_over_costs(visitor, ids):
         )
 
 
-def save_answer(ids, text, topic, answered, sources, matches=()):
-    """Save the answer and the jobs in it. Return its id and the costs."""
+def save_answer(ids, text, understood, answered, sources, matches=()):
+    """Save the answer and the jobs in it. Return its id and the costs.
+
+    Until the visitor's next message arrives, the mood of the question is the best that the AI knows about the answer.
+    """
     with database.connect() as connection:
         rows = connection.cursor(row_factory=dict_row)
         answer = rows.execute(
             "insert into messages (conversation_id, role, text, topic, answered, sources, answer_to)"
             " values (%s, 'assistant', %s, %s, %s, %s, %s) returning id as answer_id",
-            [ids["conversation_id"], text, topic, answered, Jsonb(sources), ids["message_id"]]
+            [ids["conversation_id"], text, understood.topic, answered, Jsonb(sources), ids["message_id"]]
         ).fetchone()
+        feedback.judge(connection, answer["answer_id"], understood)
         rows.executemany(
             """
             insert into job_matches (message_id, job_link, title, company, place, experience, score, skills_score,
@@ -185,8 +190,9 @@ def read_chat(visitor, chat):
         if found is None:
             return None
         messages = rows.execute(
-            "select id, role, text, answered, sources, created_at, sent_id, answer_to from messages"
-            " where conversation_id = %s order by id", [chat]
+            "select messages.id, role, text, answered, sources, messages.created_at, sent_id, answer_to, rating from messages"
+            " left join feedback on message_id = messages.id and source = 'human'"
+            " where conversation_id = %s order by messages.id", [chat]
         ).fetchall()
         steps, total = steps_and_total(rows, chat)
         matches = matches_of(rows, chat)

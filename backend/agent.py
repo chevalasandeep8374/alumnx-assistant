@@ -14,6 +14,7 @@ from uuid import UUID
 from langgraph.graph import END, START, StateGraph
 
 import chats
+import feedback
 import guard
 from answer import LANE_A, LaneA, with_contact
 from gemini import BudgetUsedUp, GeminiError, TooManyRequests, Unavailable
@@ -66,6 +67,7 @@ def load_memory(state):
 
 def understand_message(state):
     understood = understand(state["message"], state["earlier"], **state["ids"])
+    feedback.judge_last_answer(state["ids"], understood)  # already here, so it also counts when the answer fails
     return {"understood": understood, "follow_up": understood.follow_up, "needs_facts": understood.needs_facts}
 
 
@@ -74,10 +76,9 @@ def choose_lane(state):
 
 
 def reply_and_record(state):
-    text = state.get("text") or ready_text(state["lane"], state["understood"])
-    topic = state["understood"].topic
-    matches = state.get("matches", [])
-    saved = chats.save_answer(state["ids"], text, topic, state.get("answered"), state.get("sources", []), matches)
+    understood, matches = state["understood"], state.get("matches", [])
+    text = state.get("text") or ready_text(state["lane"], understood)
+    saved = chats.save_answer(state["ids"], text, understood, state.get("answered"), state.get("sources", []), matches)
     return {"text": text, **saved}
 
 

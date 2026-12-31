@@ -158,6 +158,15 @@ What the portal gives (checked 31 December 2026):
 - A place in the message ("only in Pune") filters the jobs. It never changes a score.
 - The resume is read before its chat exists. Its cost row has the visitor, and the next job search takes it over.
 
+**Feedback:** `backend/feedback.py` saves how an answer was received. Each answer has at most one row from the visitor ("human") and one from the AI ("ai").
+
+- Under each answer stand the buttons Happy, Neutral and Not happy (`web/components/Feedback.tsx`). The choice can be changed, and the last click counts.
+  `PUT /api/messages/ID/rating` saves it. Only the visitor of the chat can do that, and everybody else gets a 404.
+- The AI rating is the sentiment label of the understand step, with its confidence, so it costs nothing. A new answer first gets the mood of its question.
+  The next message then updates it, because it shows best how the answer was received. Only the message directly after an answer counts.
+- The page never shows the AI rating to the visitor.
+- `web/lib/ratings.ts` keeps the choices beside the chats, because a new answer replaces its chat in the page.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.

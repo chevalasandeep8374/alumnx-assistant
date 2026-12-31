@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { count, day, dollars } from "@/lib/format";
+import type { Ratings } from "@/lib/ratings";
 import type { Talk } from "./Assistant";
 import Bubble from "./Bubble";
 import Composer from "./Composer";
@@ -15,12 +16,13 @@ const LONG_WAIT_MS = 12_000;
 
 type Props = {
   talk: Talk | null; // null: still loading
+  ratings: Ratings;
   onBack: (() => void) | null;
   onSend: (text: string) => void;
   onSendAgain: () => void;
 };
 
-export default function Conversation({ talk, onBack, onSend, onSendAgain }: Props) {
+export default function Conversation({ talk, ratings, onBack, onSend, onSendAgain }: Props) {
   const end = useRef<HTMLDivElement>(null);
   const messages = talk?.messages ?? [];
   const waiting = !!talk?.waiting;
@@ -62,7 +64,7 @@ export default function Conversation({ talk, onBack, onSend, onSendAgain }: Prop
           return (
             <Fragment key={message.id}>
               {(!before || day(before.created_at) !== today) && <p className="day">{today}</p>}
-              <Bubble message={message} />
+              <Bubble message={message} ratings={ratings} />
             </Fragment>
           );
         })}

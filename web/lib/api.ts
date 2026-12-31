@@ -18,12 +18,13 @@ export type Job = {
   reason: string;
   matched_skills: string[];
   missing_skills: string[];
-  score: number; // this and its four parts go from 0 to 100
+  score: number; // the sum of its four parts
   skills_score: number;
   experience_score: number;
   role_score: number;
   city_score: number;
 };
+export type Rating = "happy" | "neutral" | "not_happy";
 export type Message = {
   id: number | string;
   sent_id?: string | null; // the page gives every visitor's message this id, so the backend never takes it twice
@@ -33,6 +34,7 @@ export type Message = {
   sources?: string[] | null;
   jobs?: Job[];
   steps?: Step[];
+  rating?: Rating | null; // what the visitor chose under this answer
 };
 export type ChatRow = { id: string; title: string; last_message_at: string };
 export type Chat = { id: string; title: string; messages: Message[]; total: Total };
@@ -86,6 +88,12 @@ export const readChat = (id: string, signal: AbortSignal) => call<Chat>(`chats/$
 export function sendMessage({ text, sent_id }: Message, chatId: string | null, tell: Tell) {
   const body = JSON.stringify({ text, sent_id, chat_id: chatId });
   return persistently(() => call<Reply>("messages", { method: "POST", body }), tell);
+}
+
+/** Save what the visitor thinks of an answer. "keepalive": it arrives also when the visitor leaves the page at once. */
+export function rateAnswer(id: Message["id"], rating: Rating, tell: Tell) {
+  const body = JSON.stringify({ rating });
+  return persistently(() => call<unknown>(`messages/${id}/rating`, { method: "PUT", body, keepalive: true }), tell);
 }
 
 /** Send only the file, without its name. The same file can be sent again, because a new profile replaces the old one. */
@@ -154,7 +162,7 @@ const ASLEEP_AFTER_MS = 14 * 60_000; // the free backend goes to sleep after 15 
 const AWAKE_WITHIN_MS = 2 * 60_000; // it needs about one minute. After two, something else is wrong
 const MOST_TIMES_SENT = 4;
 
-type Tell = (problem: Problem | null) => void;
+export type Tell = (problem: Problem | null) => void;
 
 /**
  * Load something, and try again until it works. "tell" gets the problem, or null when it is over.

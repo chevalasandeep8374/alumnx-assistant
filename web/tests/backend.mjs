@@ -81,6 +81,18 @@ async function handle(request, body) {
     const rows = chats.map(({ id, title, last_message_at }) => ({ id, title, last_message_at }));
     return [200, rows.sort((a, b) => b.last_message_at.localeCompare(a.last_message_at)), visitor];
   }
+  if (request.method === "PUT") {
+    const message = chats.flatMap((chat) => chat.messages).find((one) => one.id === Number(path.split("/")[1]));
+    if (message?.role !== "assistant") return [404, { error: "This answer does not exist." }];
+    const { rating } = JSON.parse(body);
+    if (message.text.includes("hurry")) await wait(rating === "happy" ? 900 : 50); // the first click takes longest
+    if (message.text.includes("unlucky") && !message.unlucky) {
+      message.unlucky = true; // only the first time
+      return [503, { error: "Sorry, something went wrong on our side. Please try again in a moment." }];
+    }
+    message.rating = rating;
+    return [200, { rating }];
+  }
   if (path.startsWith("chats/")) {
     const chat = chats.find((one) => one.id === path.slice(6));
     if (!chat) return [404, { error: "This chat does not exist." }];

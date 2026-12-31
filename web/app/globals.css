@@ -367,6 +367,40 @@ svg {
   white-space: nowrap;
 }
 
+/* The three buttons under an answer */
+
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.feedback button {
+  padding: 5px 12px;
+  border: 1px solid #8b8580;
+  border-radius: 999px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.feedback button:hover {
+  border-color: var(--navy);
+  color: var(--navy);
+}
+
+.feedback button[aria-pressed="true"] {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+
+.feedback p {
+  align-self: center;
+  color: var(--red);
+  font-size: 13px;
+}
+
 .typing {
   display: flex;
   align-items: center;

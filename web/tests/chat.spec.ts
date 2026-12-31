@@ -172,6 +172,7 @@ test("MUST: the list shows the chats, newest first, and a phone shows one side a
   await ask(page, "first chat");
   await toList(page);
   await page.getByRole("button", { name: "New chat" }).click();
+  await expect(answers(page)).toHaveCount(0); // otherwise ask() could still count the answer of the first chat
   await ask(page, "second chat");
   await expect(page.getByRole("navigation")).toBeVisible({ visible: !isPhone(page) });
   await toList(page);
@@ -193,6 +194,7 @@ test("a late answer lands in its own chat, and a half-typed message stays", asyn
 
   await send(page, "another slow one");
   await toList(page);
+  await expect(answers(page)).toHaveCount(0);
   await page.getByRole("button", { name: "New chat" }).click();
   await ask(page, "quick");
   await expect(rows(page).first()).toContainText("slow", { timeout: 8000, useInnerText: false });
@@ -311,6 +313,10 @@ test("MUST: works with the keyboard alone", async ({ page }) => {
   await expect(mine(page)).toContainText("one\ntwo", { useInnerText: true });
   await expect(answers(page)).toHaveCount(1);
   await expect(field(page)).toBeFocused();
+  for (const word of ["Not happy", "Neutral", "Happy"]) { // the buttons under the answer, from the last to the first
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: word, exact: true })).toBeFocused();
+  }
   await page.keyboard.press("Shift+Tab");
   await expect(page.locator("summary")).toBeFocused();
   await page.keyboard.press("Enter");

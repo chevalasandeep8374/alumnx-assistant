@@ -1,5 +1,7 @@
 import type { Message, Step } from "@/lib/api";
 import { clock, count, dollars, shortSources } from "@/lib/format";
+import type { Ratings } from "@/lib/ratings";
+import Feedback from "./Feedback";
 import Jobs from "./Jobs";
 
 const REST = String.raw`[^\s<>"]*[^\s<>".,;:!?')\]*]`; // a full stop after a link does not belong to it
@@ -7,7 +9,7 @@ const EMAIL = String.raw`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`;
 const SITE = String.raw`\b(?:[a-z0-9-]+\.)+(?:com|in|org|ai|io|net|me)\b(?:/${REST})?`; // alumnx.com/jobs
 const ADDRESS = new RegExp(`(https?://${REST}|${EMAIL}|${SITE})`);
 
-export default function Bubble({ message }: { message: Message }) {
+export default function Bubble({ message, ratings }: { message: Message; ratings: Ratings }) {
   const answer = message.role === "assistant";
   return (
     <div className="bubble" data-role={message.role}>
@@ -21,6 +23,7 @@ export default function Bubble({ message }: { message: Message }) {
         <time dateTime={message.created_at}>{clock(message.created_at)}</time>
       </div>
       {!!message.steps?.length && <Details steps={message.steps} />}
+      {answer && <Feedback message={message} ratings={ratings} />}
     </div>
   );
 }
