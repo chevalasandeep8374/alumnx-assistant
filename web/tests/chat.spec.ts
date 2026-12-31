@@ -194,8 +194,8 @@ test("a late answer lands in its own chat, and a half-typed message stays", asyn
 
   await send(page, "another slow one");
   await toList(page);
-  await expect(answers(page)).toHaveCount(0);
   await page.getByRole("button", { name: "New chat" }).click();
+  await expect(answers(page)).toHaveCount(0);
   await ask(page, "quick");
   await expect(rows(page).first()).toContainText("slow", { timeout: 8000, useInnerText: false });
   await expect(answers(page)).toHaveText(/quick/); // the other answer did not come in here
