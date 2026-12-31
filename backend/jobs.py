@@ -7,13 +7,12 @@ inside a call, and every problem ends as one JobsError with our own words.
 """
 
 import asyncio
-import logging
 import os
 import re
 import time
-from contextvars import ContextVar
 from dataclasses import dataclass
 
+from quiet import no_logs
 from settings import JOBS_PER_SEARCH, JOBS_TIME_LIMIT_SECONDS, JOBS_WAIT_SECONDS
 
 LINK = "ALUMNX_MCP_URL"
@@ -31,20 +30,6 @@ NEXT_FIELD = re.compile(r" \| (?=[A-Z][\w ]*: )")  # "|" also separates places, 
 JOB_LINK = re.compile(r"https://alumnx\.com/jobs/\w+")
 NO_JOBS = "No active jobs found"
 NO_PLACE = "Not specified"
-
-in_a_call = ContextVar("in_a_call", default=False)
-make_record = logging.getLogRecordFactory()
-
-
-def _log_record(*arguments, **options):
-    """Empty every log message from inside a call. Libraries write the link into them, some even the resume."""
-    record = make_record(*arguments, **options)
-    if in_a_call.get():
-        record.msg, record.args, record.exc_info = "Hidden, because it can hold the link of the jobs portal", None, None
-    return record
-
-
-logging.setLogRecordFactory(_log_record)  # Python makes every log message of every library with this function
 
 
 class JobsError(Exception):
@@ -83,7 +68,8 @@ def _call(tool, inputs):
     """Return the portal's reply. A search changes nothing there, so a failed try may simply be repeated once."""
     for wait in (JOBS_WAIT_SECONDS, None):
         try:
-            return asyncio.run(_send(tool, inputs))
+            with no_logs():
+                return asyncio.run(_send(tool, inputs))
         except JobsError:
             raise
         except Exception as error:
@@ -101,7 +87,6 @@ async def _send(tool, inputs):
     link = os.environ.get(LINK, "").strip()
     if not link:
         raise JobsError(f"{LINK} is missing in backend/.env")
-    in_a_call.set(True)  # it ends with this call, and the calls of other visitors have their own
 
     from mcp import Client  # loaded only now, because it would make the backend wake up slower
 

@@ -1,4 +1,4 @@
-"""Refuse a message before it costs anything. Plain code, no AI."""
+"""Refuse a message or a file before it costs anything. Plain code, no AI."""
 
 import threading
 import time
@@ -10,7 +10,7 @@ EMPTY = (400, "Please write a message first.")
 TOO_LONG = (400, f"Your message is too long. Please use at most {MAX_MESSAGE_LENGTH} characters.")
 TOO_MANY = (429, "You sent many messages in a short time. Please wait a few minutes and try again.")
 
-# Visitor or IP address -> the times of its messages. Only in memory, so no IP address is ever stored.
+# Visitor or IP address -> the times of its messages and files. Only in memory, so no IP address is ever stored.
 sent = defaultdict(list)
 lock = threading.Lock()
 
@@ -28,7 +28,7 @@ def problem_with(message):
 
 
 def over_limit(visitor, address):
-    """Count this message, or return the refusal when the visitor or the address sent too many."""
+    """Count this message or file, or return the refusal when the visitor or the address sent too many."""
     now = time.monotonic()
     limits = {("address", address): MESSAGES_PER_ADDRESS}
     if visitor:  # a new visitor has no id yet

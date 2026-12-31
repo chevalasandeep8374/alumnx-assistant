@@ -55,6 +55,16 @@ LIMIT_WINDOW_SECONDS = 600
 MESSAGES_PER_VISITOR = 20
 MESSAGES_PER_ADDRESS = 60
 
+# A resume. The unpacked size stops a small file that would fill the memory, and the length keeps one request small
+# and cheap: 30,000 characters are about 10 full pages, or 0.002 USD.
+MAX_RESUME_BYTES = 5 * 1024 * 1024
+MAX_UNPACKED_BYTES = 10_000_000
+MAX_PDF_PAGE_PARTS = 300_000  # drawing orders and their values. A normal page has some thousands
+MAX_RESUME_PAGES = 20
+MAX_RESUME_LENGTH = 30_000
+MAX_SKILLS = 30
+MAX_ROLES = 3
+
 # Memory: the last messages word by word. A summary covers the older ones.
 RECENT_MESSAGES = 6
 # A very long chat is summarized in parts of this many characters, so that no request gets too large.

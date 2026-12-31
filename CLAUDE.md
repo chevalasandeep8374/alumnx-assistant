@@ -127,6 +127,17 @@ What the portal gives (checked 31 December 2026):
 - "Fresher" can also mean that the job post names no years. About 20 of 100 such jobs had a title like "Head of Technology".
 - Bangalore and Bengaluru are one city, and so are Gurgaon and Gurugram.
 
+**The resume:** `backend/resume.py` turns the file into text, `backend/redact.py` removes the private details, and
+`backend/profiles.py` makes the profile and saves it. Only then a resume text may go to the jobs portal or to Gemini.
+
+- `POST /api/resume` takes the file itself as the body, without its name. Never use a normal form upload (`UploadFile`): it writes files over 1 MB to the disk.
+- At most 5 MB, 20 pages and 30,000 characters. The first bytes decide the type, never the name. Vercel passes only 4 MB, so the page must check the size itself.
+- `redact` leaves marks such as [email]. Years, dates and names of tools stay. It does not remove a street address or a date of birth.
+- The model only finds and copies. Every skill needs its exact words in the resume, and plain code counts the years from the dates of the jobs. Internships do not count.
+- Sentences that give orders to an AI are removed twice: the usual ones by plain code before the call, others when the model copies them into `orders`.
+- `quiet.no_logs()` empties every log message while a resume or the link of the jobs portal is in use.
+- The made-up resumes for the tests are in `tests/resumes`.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.

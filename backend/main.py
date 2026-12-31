@@ -5,19 +5,27 @@ backend\\.venv\\Scripts\\python -m uvicorn main:app --app-dir backend
 
 import hmac
 import os
+from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import agent
 import chats
-from settings import COOKIE_SECONDS
+import guard
+import profiles
+from gemini import GeminiError
+from resume import TOO_LARGE, ResumeError
+from settings import COOKIE_SECONDS, MAX_RESUME_BYTES
 
 COOKIE = "visitor"
 HEALTH = "/api/health"
 NOT_FROM_THE_PAGE = (403, "Please use the web page of the Alumnx Assistant.")
+ONE_FILE = {"requestBody": {"required": True, "content": {  # so that /docs shows a button to choose a file
+    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+}}}
 
 app = FastAPI(title="Alumnx Assistant")
 
@@ -48,6 +56,17 @@ async def only_our_page(request, call_next):
     response = await call_next(request)
     response.headers["cache-control"] = "no-store"  # a stored copy could give one visitor's chats to another one
     return response
+
+
+@app.exception_handler(ResumeError)
+def unusable_file(request, error):
+    return refusal(error.status, error.for_visitor)
+
+
+@app.exception_handler(GeminiError)
+def no_profile(request, error):
+    agent.log.error("No profile: %s", agent.reason(error))
+    return refusal(*agent.friendly(error))
 
 
 @app.get(HEALTH)
@@ -87,6 +106,26 @@ def list_chats(request: Request, response: Response):
 def read_chat(chat_id: UUID, request: Request):
     chat = chats.read_chat(visitor_of(request), chat_id)
     return chat or refusal(*agent.NO_SUCH_CHAT)
+
+
+async def whole_file(request: Request):
+    """Read the file into memory and stop when it is too large. A normal form upload would write it to the disk."""
+    if problem := guard.over_limit(visitor_of(request), address_of(request)):
+        raise ResumeError(*problem)
+    file = bytearray()
+    async for piece in request.stream():
+        file += piece
+        if len(file) > MAX_RESUME_BYTES:
+            raise ResumeError(*TOO_LARGE)
+    return bytes(file)
+
+
+@app.post("/api/resume", openapi_extra=ONE_FILE)
+def read_resume(request: Request, response: Response, file: Annotated[bytes, Depends(whole_file)]):
+    """The request holds only the file, without its name. The answer is the profile, the only thing that is saved."""
+    visitor, profile = profiles.save_from_file(file, visitor_of(request))
+    give_cookie(response, visitor)
+    return profile
 
 
 def refusal(status, text):
