@@ -72,8 +72,11 @@ def search_by_resume(text):
 
 
 def search_by_keyword(keyword):
-    """Find jobs that have exactly these words in the title or the description."""
-    return _jobs(_call(BY_KEYWORD, {"keyword": keyword, "topN": JOBS_PER_SEARCH}))
+    """Find jobs that have exactly these words in the title or the description.
+
+    The portal repeats the keyword in its reply. As one line, it can never look like a job there.
+    """
+    return _jobs(_call(BY_KEYWORD, {"keyword": " ".join(keyword.split()), "topN": JOBS_PER_SEARCH}))
 
 
 def _call(tool, inputs):
@@ -120,8 +123,10 @@ def _jobs(reply):
     if reply.is_error:
         raise JobsError("The jobs portal refused the search")
     text = "\n".join(block.text for block in reply.content if block.type == "text")
+    if text.startswith(NO_JOBS):
+        return []
     jobs = [job for part in NEXT_JOB.split(text)[1:] if (job := _job(part))]
-    if not jobs and not text.startswith(NO_JOBS):
+    if not jobs:
         raise JobsError("The jobs portal answered in a new form, which we cannot read")
     return jobs
 

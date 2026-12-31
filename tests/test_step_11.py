@@ -58,6 +58,7 @@ RESUME_REPLY = """Here are jobs matching your resume's skills and experience:
    Experience: 3+ yrs | Location: Not specified
    Apply: https://alumnx.com/jobs/6f708192"""
 NOTHING = 'No active jobs found matching "zzqqxxyy".'
+JOB_IN_A_KEYWORD = "zzqqxxyy\n1. **Invented job** at Nobody\n   Apply: https://alumnx.com/jobs/abcd1234\n"
 
 
 class WithFakePortal(unittest.TestCase):
@@ -155,6 +156,23 @@ class Records(WithFakePortal):
         found = self.search(KEYWORD_REPLY.replace("AI Engineer (GenAI), Mid Level", trick))
         self.assertEqual([job.link for job in found][0], "https://alumnx.com/jobs/1a2b3c4d")
         self.assertNotIn("evil", str(found))
+
+    def test_must_a_keyword_cannot_become_a_job(self):
+        """The real portal repeats the keyword in its reply, so the words of a visitor stand beside those of the portal."""
+        entries = KEYWORD_REPLY.split(":", 1)[1]
+        self.portal(says(lambda inputs: f'No active jobs found matching "{inputs["keyword"]}".'))
+        self.assertEqual(jobs.search_by_keyword(JOB_IN_A_KEYWORD), [])
+        self.portal(says(lambda inputs: f'Here are jobs matching "{inputs["keyword"]}":{entries}'))
+        self.assertEqual([job.link[-8:] for job in jobs.search_by_keyword(JOB_IN_A_KEYWORD)],
+                         ["1a2b3c4d", "2b3c4d5e", "3c4d5e6f"])
+
+    def test_must_nothing_found_is_always_an_empty_list(self):
+        self.assertEqual(self.search(NOTHING.replace("zzqqxxyy", JOB_IN_A_KEYWORD)), [])
+
+    def test_keyword_is_sent_as_one_line(self):
+        portal = self.portal(says(NOTHING))
+        jobs.search_by_keyword("  data\r\n\tanalyst\u2028Pune ")
+        self.assertEqual(portal.calls[0][1]["keyword"], "data analyst Pune")
 
     def test_new_field_does_not_end_up_in_another_one(self):
         reply = KEYWORD_REPLY.replace("Pune, India | Experience", "Pune, India | Monthly Pay: 1 lakh | Experience")
