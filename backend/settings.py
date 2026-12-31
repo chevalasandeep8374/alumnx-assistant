@@ -42,6 +42,12 @@ LONGEST_WAIT_WHILE_LOADING_SECONDS = 300  # nobody waits while the Knowledge Bas
 GEMINI_TIME_LIMIT_SECONDS = 60
 GEMINI_WAITS_SECONDS = (3, 10, 20)
 
+# The jobs portal answers in less than a second, 50 jobs as fast as 10. Its own order is rough, so we take many.
+# One try may take 15 seconds. A failed one is repeated once, after a short wait.
+JOBS_PER_SEARCH = 50
+JOBS_TIME_LIMIT_SECONDS = 15
+JOBS_WAIT_SECONDS = 1
+
 # The guard. 2000 characters are about 350 words. An answer takes some seconds, so nobody needs 20 of them in
 # 10 minutes. An address gets more, because an office or a college can share one.
 MAX_MESSAGE_LENGTH = 2000

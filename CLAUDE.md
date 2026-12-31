@@ -112,6 +112,21 @@ The free backend sleeps after 15 quiet minutes and needs about a minute to wake.
 Vercel waits at most 2 minutes for a reply. After that, or when the backend was asleep, `web/lib/api.ts` sends the same message again by itself, at most 4 times.
 The same `sent_id` makes this safe. Vercel takes at most 4 MB per request, so a resume file must be smaller.
 
+**The jobs portal:** only `backend/jobs.py` talks to it, with the official MCP library. `search_by_resume` and `search_by_keyword` return at most 50 `Job` records.
+The tool name is checked directly above the only line that calls a tool. One try may take 15 seconds, then comes one retry.
+Every problem ends as one `JobsError`. Log messages from inside a call are emptied, because they can hold the link or the resume.
+The library is loaded at the first search and not at the start, because it would make waking up slower.
+
+What the portal gives (checked 31 December 2026):
+
+- It answers with a text. What is not in it stays None in the record. We never guess.
+- The search by resume needs only `resumeText`. It gives title, company, place, experience, link and at most 5 skills. About 1 in 4 jobs has no city.
+- The search by keyword looks for exactly these words. It gives remote, office or hybrid, but no company and no skills.
+- No search gives a description. The public page behind each job link has it as `JobPosting` data, with company, type and date.
+- The resume search never says that nothing fits. A baker gets AI jobs too, so our own score must decide.
+- "Fresher" can also mean that the job post names no years. About 20 of 100 such jobs had a title like "Head of Technology".
+- Bangalore and Bengaluru are one city, and so are Gurgaon and Gurugram.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.
