@@ -1,0 +1,2 @@
+# Without this, Git could change line endings inside a PDF.
+tests/resumes/* binary
