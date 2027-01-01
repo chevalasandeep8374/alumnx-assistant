@@ -1,6 +1,6 @@
 # Progress
 
-**Total: 97.2 / 100**
+**Total: 98.1 / 100**
 
 Points earned = share x step percent. The total is the sum of the points earned.
 The target for each step is 90% with every MUST check passed.
@@ -24,5 +24,5 @@ A dash means the step has not been tested yet, and it counts as 0 points.
 | 14 | Feedback | 3 | 100% | 3.0 | none |
 | 15 | Dashboard | 4 | 100% | 4.0 | none |
 | 16 | 40-question test | 2 | 100% | 2.0 | none (39 of 40 answers passed in a fresh third run; question 18 does not say that the library holds PDFs) |
-| 17 | README and video | 1 | - | 0.0 | - |
-| | **Total** | **100** | | **97.2** | |
+| 17 | README and video | 1 | 86% | 0.9 | 12: the script asks "And what about Saturdays?" right after the fee question, and the real AI never got these two in this order; 13: the video is not recorded yet |
+| | **Total** | **100** | | **98.1** | |
