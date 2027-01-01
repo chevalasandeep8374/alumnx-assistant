@@ -185,6 +185,16 @@ and `web/components/dashboard` shows. The page for visitors does not link to it.
 - Every chart in `Charts.tsx` has a title, a text for "no data" and its numbers as a table. The colours are checked for colour-blind readers.
 - `web/tests/dashboard-data.mjs` holds the made-up numbers of the browser tests. A backend test compares their form with the real ones.
 
+**The 40 questions:** `tests/questions_40.json` holds 25 known questions, 5 follow-ups and 10 that the Knowledge Base does not answer.
+`tests/ask_40.py` asks them with the real AI, and `tests/grader.py` decides with plain code.
+
+- Start one run from the project root: `backend\.venv\Scripts\python tests\ask_40.py NAME`. It costs about 0.10 USD and stops before 0.15 USD.
+- Every run has its own file in `tests/results_40`. It is kept even when it is bad, and a finished run is never asked again.
+- A known answer needs every fact: one of the fixed wordings in English or Hinglish, and the exact number, price, date, name or link.
+  An unknown question passes only with our own fixed refusal.
+- When the connection, the key or the budget fails, the run stops. The same command goes on with the same question.
+- Fix the cause in the search, the prompts or the checker. Never write a rule for one question, and never make a question easier.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.
