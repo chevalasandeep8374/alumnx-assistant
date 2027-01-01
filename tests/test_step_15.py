@@ -296,6 +296,23 @@ class Numbers(OnlyOurRows):
             ("New", "other", "neutral", None, 0, 1), ("Old", "fees", "happy", "happy", 0.005, 4), ("Silent", None, None, None, 0, 1),
         ])
 
+    def test_must_a_chat_of_our_own_tests_changes_nothing_but_our_own_cost(self):
+        for with_test_chat in (False, True):
+            if with_test_chat:
+                before = self.overview()
+                chat = self.chat("The 40 questions")
+                self.db.execute("update conversations set is_test = true where id = %s", [chat])
+                self.ask(chat, "Is there a hostel?", "placement", False, human="happy", ai="not_happy", cost=0.5)
+                self.ask(chat, topic=None)
+                self.call("profile", 0.25, conversation_id=chat, visitor_id=self.visitor)
+            else:
+                self.ask(self.chat("A visitor"), human="happy", ai="happy", cost=0.001)
+        after = self.overview()
+        self.assertEqual((after["numbers"].pop("other_cost_usd"), after["numbers"].pop("total_cost_usd")), (0.75, 0.751))
+        self.assertEqual((before["numbers"].pop("other_cost_usd"), before["numbers"].pop("total_cost_usd")), (0, 0.001))
+        self.assertEqual(after, before)
+        self.assertEqual(self.browser.get(f"{HOME}/chats/{chat}").status_code, 200)  # but the team can still read it
+
     def test_only_the_newest_chats_are_listed_but_all_are_counted(self):
         self.db.execute("insert into conversations (visitor_id) select %s from generate_series(1, 105)", [self.visitor])
         found = self.overview()
@@ -341,10 +358,11 @@ class RealData(unittest.TestCase):
     def setUpClass(cls):
         cls.found = dashboard.overview()
         with dashboard.database.connect() as connection:
-            cls.messages = connection.execute("select role, answered, topic from messages").fetchall()
-            cls.calls = connection.execute(
-                "select cost_usd, input_tokens, output_tokens, conversation_id is not null or visitor_id is not null from model_calls"
-            ).fetchall()
+            tests = {chat for chat, in connection.execute("select id from conversations where is_test")}  # our own test chats
+            cls.messages = [row for chat, *row in connection.execute(
+                "select conversation_id, role, answered, topic from messages") if chat not in tests]
+            cls.calls = [(*row, chat not in tests and bool(chat or visitor)) for chat, visitor, *row in connection.execute(
+                "select conversation_id, visitor_id, cost_usd, input_tokens, output_tokens from model_calls")]
 
     def test_must_the_numbers_are_those_of_the_database(self):
         numbers = self.found["numbers"]

@@ -173,7 +173,9 @@ and `web/components/dashboard` shows. The page for visitors does not link to it.
 - Every number is counted by the database when the page opens. Nothing is stored twice.
 - A question is a message from a visitor. The share of answered questions counts only those where `answered` is true or false.
 - Only `answered = false` is a question that we could not answer. They are sorted by topic, and the same words count as one question.
-- Cost counts only for calls with a chat or a visitor. Our own tests, the set-up and deleted chats stand in one separate line.
+- The charts and the average cost count only the chats of visitors. Our own tests, the set-up and deleted chats are one more line of the
+  step table. The steps and this line add up to one total, and the total equals all rows in `model_calls`.
+- A chat with `is_test` is our own test, such as the 40 questions. The dashboard leaves it out everywhere.
 - "Human Provided" and "AI Evaluated" are always two groups. A chat shows the newest rating of each kind.
 - A day is a day in India. The charts per day show at most 30 days, and the list shows the newest 100 chats.
 - The login needs `DASHBOARD_PASSWORD` on Render. Without it nobody gets in. The cookie holds only its end (12 hours) and a signature,

@@ -156,3 +156,6 @@ alter table resume_readings enable row level security;
 -- A resume is read before its chat exists. The visitor's next job search takes over this cost.
 alter table model_calls add column if not exists visitor_id uuid references visitors on delete set null;
 create index if not exists model_calls_by_visitor on model_calls (visitor_id);
+
+-- A chat of our own tests, such as the 40 questions. The dashboard leaves it out, and its cost counts as our own.
+alter table conversations add column if not exists is_test boolean not null default false;

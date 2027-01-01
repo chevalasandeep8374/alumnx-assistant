@@ -18,7 +18,7 @@ import database  # noqa: E402
 
 COLUMNS = {
     "visitors": {"id"},
-    "conversations": {"id", "visitor_id", "title", "summary", "last_message_at", "summarized_until"},
+    "conversations": {"id", "visitor_id", "title", "summary", "last_message_at", "summarized_until", "is_test"},
     "messages": {"id", "conversation_id", "role", "text", "topic", "answered", "sources", "created_at",
                  "sent_id", "answer_to"},
     "kb_sections": {"id", "version", "position", "heading", "text", "embedding", "keywords"},

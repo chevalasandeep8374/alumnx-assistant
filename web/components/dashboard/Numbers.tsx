@@ -80,8 +80,7 @@ export default function Numbers({ overview }: { overview: Overview }) {
         {numbers.total_cost_usd > 0 && (
           <p className="all-costs">
             <strong>{dollars(numbers.total_cost_usd, 4)}</strong> All AI calls together: {dollars(numbers.cost_usd, 4)} for the chats
-            and {dollars(numbers.other_cost_usd, 4)} for our own tests, the set-up and deleted
-            chats.
+            and {dollars(numbers.other_cost_usd, 4)} for our own tests, the set-up and deleted chats.
           </p>
         )}
       </Section>
