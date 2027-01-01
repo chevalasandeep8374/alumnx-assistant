@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 import agent  # noqa: E402
 import answer  # noqa: E402
 import ask_40  # noqa: E402
+import ask_small  # noqa: E402
 import dashboard  # noqa: E402
 import gemini  # noqa: E402
 import grader  # noqa: E402
@@ -238,6 +239,42 @@ class Asking(test_step_08.FakeGemini):
         with mock.patch("time.monotonic", side_effect=lambda: now[0]), mock.patch("time.sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)):
             ask_40.wait_for_room()
         self.assertAlmostEqual(now[0], 1000 + gemini.MINUTE - 50, delta=1)
+
+
+class SmallTest(unittest.TestCase):
+    """The 10 new questions and their two extra kinds, "off topic" and "two parts"."""
+
+    def grade(self, number, text, answered=True, sources=("a section",)):
+        row = next(row for row in ask_small.NEW if row["number"] == number)
+        return ask_small.grade(row, text, answered, list(sources), REFUSALS)
+
+    def test_must_the_10_new_questions_are_new_and_their_facts_stand_in_the_document(self):
+        self.assertEqual(Counter(row["group"] for row in ask_small.NEW),
+                         {"our projects": 3, "similar fact": 3, "off topic": 2, "two parts": 2})
+        self.assertFalse({row["question"] for row in ask_small.NEW} & {row["question"] for row in ROWS.values()})
+        for row in ask_small.NEW:
+            for fact in row.get("facts", []):
+                with self.subTest(number=row["number"]):
+                    self.assertTrue(any(section.heading.endswith(fact["section"]) and plain(fact["kb"]) in plain(section.text)
+                                        for section in all_sections()))
+                    self.assertTrue(grader.holds(fact["kb"], fact))
+
+    def test_must_two_parts_need_the_known_one_the_unknown_one_and_the_contact(self):
+        known = "The accelerator starts on 18 January 2027."
+        missing = "I could not find this in the information I have, and I do not want to guess: whether you get a laptop."
+        contact = "Please write to support@alumnx.com."
+        self.assertEqual(self.grade(109, f"{known} {missing} {contact}"), "")
+        for text in (known, f"{known} {missing}", f"{missing} {contact}", f"{known} Yes, you get a laptop. {contact}",
+                     f"{known.replace('18', '19')} {missing} {contact}", REFUSALS["not there"],
+                     f"{known} We do not provide laptops. {missing} {contact}",
+                     f"{known} {missing.replace('a laptop', 'something')} {contact}"):
+            with self.subTest(text=text):
+                self.assertNotEqual(self.grade(109, text), "")
+
+    def test_must_off_topic_needs_our_own_text(self):
+        self.assertEqual(self.grade(107, REFUSALS["off topic"], None, []), "")
+        for text in (REFUSALS["not there"], "Boil the rice first."):
+            self.assertNotEqual(self.grade(107, text, None, []), "")
 
 
 def plain(text):

@@ -25,7 +25,7 @@ from search import all_sections
 from settings import REQUESTS_PER_MINUTE
 
 RESULTS = Path(__file__).with_name("results_40")
-MOST_USD = 0.15
+MOST_USD = 0.10
 ROOM_USD = 0.01  # no question has cost that much, so a run never ends above the limit
 CALLS_PER_QUESTION = 9  # at most, so that no question has to wait for its turn while its time is measured
 KINDS = {"known": "Known questions", "follow-up": "Follow-ups", "unknown": "Unknown questions that were refused"}

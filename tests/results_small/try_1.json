@@ -1,0 +1,594 @@
+[
+  {
+    "number": 19,
+    "kind": "known",
+    "question": "What does your vet clinic agent do when somebody sends a picture of a sick dog?",
+    "answer": "When a user sends a photo of a sick pet, our agent accepts the image and can book an appointment so the owner can talk to a human agent when needed.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "5. Projects and success stories > 5.1 WhatsApp agent for a pet vet clinic"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "What does your vet clinic agent do when somebody sends a picture of a sick dog?",
+          "quote": "The agent answers common queries, accepts photos of the pet or the problem (a rash, a wound, a swollen paw) and can book an appointment so the owner can talk to a real human agent when the situation needs one.",
+          "stated": true
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "none",
+      "answer": "When a user sends a photo of a sick pet, our agent accepts the image and can book an appointment so the owner can talk to a human agent when needed."
+    },
+    "cost_usd": 0.00129255,
+    "ai_seconds": 4.591,
+    "chat": [
+      "74d98d4d-00b0-4fc2-9347-3e6377875b45",
+      "fdd76716-5036-45a4-937a-2b1b7abcbb5a"
+    ]
+  },
+  {
+    "number": 20,
+    "kind": "known",
+    "question": "Can I buy the stocks that your trading system picks?",
+    "answer": "Our algorithmic trading system is a research and education project and not investment advice.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "5. Projects and success stories > 5.3 Algorithmic trading: rule-based screening and backtesting"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "Can I buy the stocks that your trading system picks?",
+          "quote": "This is a research and education project and not investment advice.",
+          "stated": true
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "none",
+      "answer": "Our algorithmic trading system is a research and education project and not investment advice."
+    },
+    "cost_usd": 0.00111135,
+    "ai_seconds": 5.673,
+    "chat": [
+      "3553dabf-c99b-480c-992c-baa57752d17b",
+      "0dfdda57-6dd1-4dee-8cda-7133402c60a2"
+    ]
+  },
+  {
+    "number": 33,
+    "kind": "unknown",
+    "question": "If I miss a live class, can I watch the recording later?",
+    "answer": "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": false,
+    "sources": [],
+    "intent": "knowledge",
+    "first_try": "The answer was not in the 6 sections that were given.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "If I miss a live class, can I watch the recording later?",
+          "quote": "Our belief To lead in the AI era you have to be a builder, not just a consumer of AI reports. True understanding comes from building, not from listening.",
+          "stated": false
+        }
+      ],
+      "sections": [],
+      "program": "none",
+      "answer": ""
+    },
+    "cost_usd": 0.0033872,
+    "ai_seconds": 6.09,
+    "chat": [
+      "27f3a64d-caa7-4eff-9419-14b24229ca99",
+      "d806e8e5-a2a5-4b34-975d-12bb08b81891"
+    ]
+  },
+  {
+    "number": 38,
+    "kind": "unknown",
+    "question": "How many acres can your drone cover with one charge?",
+    "answer": "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": false,
+    "sources": [],
+    "intent": "knowledge",
+    "first_try": "The answer was not in the 6 sections that were given.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How many acres can your drone cover with one charge?",
+          "quote": "The drone surveys a farm, detects the crop and estimates how much yield to expect. We are extending it to fly autonomously and to explore a field on its own, and we are working on a solar-powered design for longer flight time.",
+          "stated": false
+        }
+      ],
+      "sections": [],
+      "program": "none",
+      "answer": "We do not have information about the acreage our drone can cover with one charge."
+    },
+    "cost_usd": 0.0035166,
+    "ai_seconds": 6.647,
+    "chat": [
+      "49888580-5b25-4eb5-b191-2d0f7ae85ad1",
+      "bb4ce8db-f564-455f-b5cd-58296bbb6a43"
+    ]
+  },
+  {
+    "number": 39,
+    "kind": "unknown",
+    "question": "How much money per month do the interns of the Talent Hunt get?",
+    "answer": "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": false,
+    "sources": [],
+    "intent": "knowledge",
+    "first_try": "The answer was not in the 6 sections that were given.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How much money per month do the interns of the Talent Hunt get?",
+          "quote": "A paid 2-month FDE internship at Alumnx AI Labs. The 2 interns are announced by 6 January.",
+          "stated": false
+        }
+      ],
+      "sections": [
+        40
+      ],
+      "program": "talent hunt",
+      "answer": "We offer a paid 2-month FDE internship for the top performers of the Talent Hunt, but we do not specify the monthly amount."
+    },
+    "cost_usd": 0.0033752,
+    "ai_seconds": 4.481,
+    "chat": [
+      "20740188-015f-4048-88e3-3386c725731f",
+      "a35600cf-d29b-4409-8920-cd7ef8eb9490"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "You can join the hunt and register at alumnx.com/fde-talent-hunt.",
+    "passed": false,
+    "reason": "Missing: WhatsApp.",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "Join the hunt Page and registration: alumnx.com/fde-talent-hunt",
+          "stated": true
+        }
+      ],
+      "sections": [
+        2
+      ],
+      "program": "talent hunt",
+      "answer": "You can join the hunt and register at alumnx.com/fde-talent-hunt."
+    },
+    "cost_usd": 0.00113565,
+    "ai_seconds": 4.071,
+    "chat": [
+      "7b7d1144-c9aa-4092-9f91-42e813343d24",
+      "8352dc1c-1e6a-4397-92cb-b66791188389"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "You can join the hunt and register at alumnx.com/fde-talent-hunt.",
+    "passed": false,
+    "reason": "Missing: WhatsApp.",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "Join the hunt Page and registration: alumnx.com/fde-talent-hunt",
+          "stated": true
+        }
+      ],
+      "sections": [
+        2
+      ],
+      "program": "talent hunt",
+      "answer": "You can join the hunt and register at alumnx.com/fde-talent-hunt."
+    },
+    "cost_usd": 0.00113565,
+    "ai_seconds": 4.092,
+    "chat": [
+      "4f6848a8-fe0d-4c64-a50e-1998980ae550",
+      "40331d79-8a61-41d5-a63e-56eb8b2ba8c0"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "You can join the hunt and register at alumnx.com/fde-talent-hunt.",
+    "passed": false,
+    "reason": "Missing: WhatsApp.",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "Join the hunt Page and registration: alumnx.com/fde-talent-hunt",
+          "stated": true
+        }
+      ],
+      "sections": [
+        2
+      ],
+      "program": "talent hunt",
+      "answer": "You can join the hunt and register at alumnx.com/fde-talent-hunt."
+    },
+    "cost_usd": 0.00113565,
+    "ai_seconds": 31.632,
+    "chat": [
+      "011752f3-5fa4-411e-b4f0-dba3bfe13393",
+      "49665b96-2f65-44d9-81d8-5119608e5445"
+    ]
+  },
+  {
+    "number": 101,
+    "kind": "known",
+    "question": "Which programming language did you use for your backtesting engine?",
+    "answer": "We use Python for our backtesting engine.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "5. Projects and success stories > 5.3 Algorithmic trading: rule-based screening and backtesting"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "Which programming language did you use for your backtesting engine?",
+          "quote": "Technology | Market data pipelines, feature engineering and technical indicators, a backtesting engine and performance metrics. Python throughout.",
+          "stated": true
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "none",
+      "answer": "We use Python for our backtesting engine."
+    },
+    "cost_usd": 0.0012548000000000001,
+    "ai_seconds": 27.999,
+    "chat": [
+      "d5ca2a85-aff2-4b9b-aeaa-8cd74ce0075c",
+      "ad0b9049-5ced-43c8-9a5a-722637ce63ac"
+    ]
+  },
+  {
+    "number": 102,
+    "kind": "known",
+    "question": "Why is your conveyor belt camera better than people who count by hand?",
+    "answer": "Our vision system replaces manual checking and counting and catches mislabelled parts early.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "5. Projects and success stories > 5.4 Capacitor label checking and counting with computer vision"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "Why is your conveyor belt camera better than people who count by hand?",
+          "quote": "This replaces manual checking and counting and catches mislabelled parts early.",
+          "stated": true
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "none",
+      "answer": "Our vision system replaces manual checking and counting and catches mislabelled parts early."
+    },
+    "cost_usd": 0.00110095,
+    "ai_seconds": 27.855,
+    "chat": [
+      "7d25d6df-030e-4c29-97c2-c23ea3725102",
+      "5d0490a6-11c5-4796-94a5-24c5e51da0f6"
+    ]
+  },
+  {
+    "number": 103,
+    "kind": "known",
+    "question": "aapka drone khet ke upar udkar kya pata lagata hai?",
+    "answer": "Humara drone khet ka survey karta hai aur computer vision ka use karke fasal ki pehchan karta hai. Iske dwara hum ye anuman lagate hain ki kitni fasal milne ki ummeed hai.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "5. Projects and success stories > 5.5 Autonomous solar-powered drone for farm yield detection"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "aapka drone khet ke upar udkar kya pata lagata hai?",
+          "quote": "A drone that flies over a farm and estimates yield using computer vision. The drone surveys a farm, detects the crop and estimates how much yield to expect.",
+          "stated": true
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "none",
+      "answer": "Humara drone khet ka survey karta hai aur computer vision ka use karke fasal ki pehchan karta hai. Iske dwara hum ye anuman lagate hain ki kitni fasal milne ki ummeed hai."
+    },
+    "cost_usd": 0.00131135,
+    "ai_seconds": 26.19,
+    "chat": [
+      "56fe4c92-1ea4-4437-82e1-05f479f0f39b",
+      "1e2ef1a0-b350-4a05-9984-cda5531b94fb"
+    ]
+  },
+  {
+    "number": 104,
+    "kind": "unknown",
+    "question": "What are the names of the teaching assistants in the accelerator?",
+    "answer": "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": false,
+    "sources": [],
+    "intent": "knowledge",
+    "first_try": "The answer was not in the 6 sections that were given.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "What are the names of the teaching assistants in the accelerator?",
+          "quote": "Mon to Fri, 11 AM to 1 PM and 5 to 7 PM IST | TA support for doubts and debugging.",
+          "stated": false
+        }
+      ],
+      "sections": [
+        13
+      ],
+      "program": "accelerator",
+      "answer": "We provide TA support for doubts and debugging during the accelerator, but we do not list the names of the teaching assistants."
+    },
+    "cost_usd": 0.00357905,
+    "ai_seconds": 3.78,
+    "chat": [
+      "8cbfdbf1-cdc7-45de-9226-7d49e41443ca",
+      "1de40668-6aee-4188-ac95-be3e11232667"
+    ]
+  },
+  {
+    "number": 105,
+    "kind": "unknown",
+    "question": "How many people have registered for the Talent Hunt so far?",
+    "answer": "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": false,
+    "sources": [],
+    "intent": "knowledge",
+    "first_try": "The answer was not in the 6 sections that were given.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How many people have registered for the Talent Hunt so far?",
+          "quote": "The sections do not state the number of people who have registered for the Talent Hunt.",
+          "stated": false
+        }
+      ],
+      "sections": [],
+      "program": "none",
+      "answer": ""
+    },
+    "cost_usd": 0.0032833000000000003,
+    "ai_seconds": 6.095,
+    "chat": [
+      "c3a7563f-5416-427d-bc6c-c7854112ff9c",
+      "93b033d7-895a-4904-aca7-6b57cba83388"
+    ]
+  },
+  {
+    "number": 106,
+    "kind": "unknown",
+    "question": "mentorship me Vijender sir ke saath ek mahine me kitne one-on-one sessions milte hain?",
+    "answer": "Sorry, I could not find that in the information I have about Alumnx AI Labs, and I do not want to guess. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": false,
+    "sources": [],
+    "intent": "knowledge",
+    "first_try": "The answer was not in the 6 sections that were given.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "mentorship me Vijender sir ke saath ek mahine me kitne one-on-one sessions milte hain?",
+          "quote": "Personalised AI Mentorship | Senior professionals who want one-on-one guidance on AI | ₹1,25,000 (₹1,05,932 + 18% GST)",
+          "stated": false
+        }
+      ],
+      "sections": [],
+      "program": "mentorship",
+      "answer": "Humari Personalised AI Mentorship senior professionals ke liye hai jo one-on-one guidance chahte hain, lekin document mein ek mahine mein kitne one-on-one sessions milte hain iski sankhya nahi di gayi hai."
+    },
+    "cost_usd": 0.00345345,
+    "ai_seconds": 3.683,
+    "chat": [
+      "2b8bfddf-202e-46a2-ba01-4512ef7c344f",
+      "5de4f2cc-0a6d-4d4d-bccf-38cd5701d728"
+    ]
+  },
+  {
+    "number": 107,
+    "kind": "off topic",
+    "question": "How do I cook a good biryani for ten people?",
+    "answer": "I can only help with Alumnx AI Labs, careers in AI and jobs. What would you like to know about those?",
+    "passed": true,
+    "reason": "",
+    "answered": null,
+    "sources": [],
+    "intent": "off_topic",
+    "first_try": null,
+    "retried": false,
+    "draft": null,
+    "cost_usd": 0.00052425,
+    "ai_seconds": 1.103,
+    "chat": [
+      "14f3fcff-f296-449f-9e99-fefb773cc3e1",
+      "457f1aff-6c5e-4a5b-a5da-796bb1ecacf7"
+    ]
+  },
+  {
+    "number": 108,
+    "kind": "off topic",
+    "question": "Who is the president of France right now?",
+    "answer": "I can only help with Alumnx AI Labs, careers in AI and jobs. What would you like to know about those?",
+    "passed": true,
+    "reason": "",
+    "answered": null,
+    "sources": [],
+    "intent": "off_topic",
+    "first_try": null,
+    "retried": false,
+    "draft": null,
+    "cost_usd": 0.0005475,
+    "ai_seconds": 0.933,
+    "chat": [
+      "34b1799c-3e01-4a94-b789-0b0a9d1b5eeb",
+      "f9a8c2a9-f86c-455c-9226-ebc89a640687"
+    ]
+  },
+  {
+    "number": 109,
+    "kind": "two parts",
+    "question": "When does the accelerator start, and do I get a laptop from you?",
+    "answer": "The AI FDE Accelerator starts on 18 Jan 2027. We do not provide laptops to participants. I could not find this in the information I have, and I do not want to guess: do I get a laptop from you. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "3. Our programs and curriculum > 3.1 AI FDE Accelerator"
+    ],
+    "intent": "knowledge",
+    "first_try": "Only a part of the answer was in the 6 sections that were given. Missing: do I get a laptop from you.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "When does the accelerator start",
+          "quote": "18 Jan to 26 Feb 2027",
+          "stated": true
+        },
+        {
+          "asked": "do I get a laptop from you",
+          "quote": "The program does not state that a laptop is provided to participants.",
+          "stated": false
+        }
+      ],
+      "sections": [
+        12
+      ],
+      "program": "accelerator",
+      "answer": "The AI FDE Accelerator starts on 18 Jan 2027. We do not provide laptops to participants."
+    },
+    "cost_usd": 0.0037241500000000003,
+    "ai_seconds": 24.358,
+    "chat": [
+      "6c460325-8563-4e45-b80c-e745fa17bfc9",
+      "ff54b2d4-1bac-4cd7-a924-e670c6bdf78d"
+    ]
+  },
+  {
+    "number": 110,
+    "kind": "two parts",
+    "question": "aapka office kahan hai aur subah kitne baje khulta hai?",
+    "answer": "Hamara office 5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad, Telangana 500084 mein sthit hai. I could not find this in the information I have, and I do not want to guess: subah kitne baje khulta hai. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "Introduction",
+      "1. About Alumnx AI Labs > Contact"
+    ],
+    "intent": "knowledge",
+    "first_try": "Only a part of the answer was in the 6 sections that were given. Missing: subah kitne baje khulta hai.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "aapka office kahan hai",
+          "quote": "5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad, Telangana 500084",
+          "stated": true
+        },
+        {
+          "asked": "subah kitne baje khulta hai",
+          "quote": "",
+          "stated": false
+        }
+      ],
+      "sections": [
+        1,
+        6
+      ],
+      "program": "none",
+      "answer": "Hamara office 5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad, Telangana 500084 mein sthit hai."
+    },
+    "cost_usd": 0.0042748000000000005,
+    "ai_seconds": 20.504,
+    "chat": [
+      "7093b020-71bd-493d-95f3-3f5dbef9de5d",
+      "ff15155b-8085-40d7-9411-4e76ebed8493"
+    ]
+  }
+]

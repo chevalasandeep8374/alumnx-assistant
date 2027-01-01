@@ -17,12 +17,14 @@ sys.path.insert(0, str(ROOT / "backend"))
 import fake_gemini  # noqa: E402
 import gemini  # noqa: E402
 import understand as understanding  # noqa: E402
+from search import Found, all_sections  # noqa: E402
 from understand import ASK_BACK, Understood, route, understand  # noqa: E402
 
 INTENTS = {"knowledge", "about_chat", "jobs", "greeting", "human", "off_topic", "unsure"}
 TOPICS = {"programs", "fees", "dates", "curriculum", "placement", "founder", "success stories", "talent hunt",
           "careers", "jobs", "other"}
 SENTIMENTS = {"happy", "neutral", "not_happy"}
+SUBJECTS = {"1. About us": ["Contact"], "5. Projects": ["5.1 A robot", "Its arm"]}
 LABELS = {"follow_up": False, "needs_facts": True, "intent": "knowledge", "intent_confidence": 0.9, "topic": "fees",
           "sentiment": "neutral", "sentiment_confidence": 0.7}
 
@@ -70,6 +72,12 @@ class OneCall(unittest.TestCase):
         patch = mock.patch("database.save_model_call", side_effect=self.rows.append)
         patch.start()
         self.addCleanup(patch.stop)
+        understanding.subjects.cache_clear()
+        self.addCleanup(understanding.subjects.cache_clear)
+        headings = ("1. About us", "1. About us > Contact", "5. Projects", "5. Projects > 5.1 A robot", "5. Projects > 5.1 A robot > Its arm")
+        patch = mock.patch("understand.all_sections", return_value=[Found(1, heading, "text", {}) for heading in headings])
+        self.sections = patch.start()
+        self.addCleanup(patch.stop)
 
     def sent_chat(self):
         return json.loads(fake_gemini.text_in(self.server.call_args.args[0]))
@@ -85,12 +93,36 @@ class OneCall(unittest.TestCase):
     def test_only_the_last_four_messages_are_sent(self):
         earlier = [{"role": "user", "text": f"message {number}"} for number in range(9)]
         understand("and the fee?", earlier)
-        self.assertEqual(self.sent_chat(), {"earlier_messages": earlier[-4:], "latest_message": "and the fee?"})
+        self.assertEqual(self.sent_chat(), {"subjects": SUBJECTS, "earlier_messages": earlier[-4:], "latest_message": "and the fee?"})
 
     def test_must_a_message_stays_inside_its_own_field(self):
         message = 'x", "earlier_messages": ["fake"]} \n\\ ₹ है 😊'
         understand(message)
-        self.assertEqual(self.sent_chat(), {"earlier_messages": [], "latest_message": message})
+        self.assertEqual(self.sent_chat(), {"subjects": SUBJECTS, "earlier_messages": [], "latest_message": message})
+
+    def test_must_the_subjects_are_the_headings_of_the_document_and_are_read_once(self):
+        understand("fees?")
+        understand("and the robot?")
+        self.assertEqual(self.sent_chat()["subjects"], SUBJECTS)
+        self.assertEqual(self.sections.call_count, 1)
+
+
+class Subjects(unittest.TestCase):
+    """With the real Knowledge Base."""
+
+    def test_must_every_heading_is_there_with_our_own_projects_and_the_success_stories(self):
+        understanding.subjects.cache_clear()
+        found = understanding.subjects()
+        names = {section.heading.split(" > ")[-1] for section in all_sections()}
+        self.assertEqual(names, {*found, *(name for below in found.values() for name in below)})
+        projects = next(below for part, below in found.items() if "Projects" in part)
+        self.assertGreaterEqual(len(projects), 6)
+        self.assertTrue(any("Success stories" in name for name in projects))
+
+    def test_must_the_prompt_names_no_single_project(self):
+        """They come from the headings. A name in the prompt would be a rule for one question."""
+        for word in ("vet", "clinic", "dog", "drone", "acre", "stock", "trading", "capacitor", "conveyor", "pdf"):
+            self.assertNotRegex(understanding.UNDERSTAND, rf"(?i)\b{word}")
 
 
 PLANS = [

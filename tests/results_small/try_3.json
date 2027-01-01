@@ -1,0 +1,113 @@
+[
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "You can register at alumnx.com/fde-talent-hunt by filling in your name, phone, email, LinkedIn profile, and previous similar projects. After registering, join the official WhatsApp community to get the problem statement.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > How to participate",
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "Step 1. Register | Fill in the registration form with your details: name, phone, email, LinkedIn and previous similar projects. Step 2. Join the WhatsApp community | Join the official group. Join the hunt Page and registration: alumnx.com/fde-talent-hunt",
+          "stated": true,
+          "answer": "You can register at alumnx.com/fde-talent-hunt by filling in your name, phone, email, LinkedIn profile, and previous similar projects. After registering, join the official WhatsApp community to get the problem statement."
+        }
+      ],
+      "sections": [
+        1,
+        2
+      ],
+      "program": "talent hunt"
+    },
+    "cost_usd": 0.00125565,
+    "ai_seconds": 7.163,
+    "chat": [
+      "4915cf9b-11d8-42b6-aeaf-ed194245fd33",
+      "fc3206ad-e6a7-414c-8c9c-769989efe628"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "You can join by visiting alumnx.com/fde-talent-hunt to register with your details, including your name, phone, email, LinkedIn, and previous similar projects. After registering, you must join the official WhatsApp group.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > How to participate",
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "Step 1. Register | Fill in the registration form with your details: name, phone, email, LinkedIn and previous similar projects. Step 2. Join the WhatsApp community | Join the official group. Join the hunt Page and registration: alumnx.com/fde-talent-hunt",
+          "stated": true,
+          "answer": "You can join by visiting alumnx.com/fde-talent-hunt to register with your details, including your name, phone, email, LinkedIn, and previous similar projects. After registering, you must join the official WhatsApp group."
+        }
+      ],
+      "sections": [
+        1,
+        2
+      ],
+      "program": "talent hunt"
+    },
+    "cost_usd": 0.00123915,
+    "ai_seconds": 6.097,
+    "chat": [
+      "112404b5-a50d-4ba8-a430-e56d2c889101",
+      "6f8817c8-680c-4ded-9592-354b9354e1ce"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "To join the FDE Talent Hunt, first fill in the registration form at alumnx.com/fde-talent-hunt with your details. Next, join the official WhatsApp community to access the problem statement and support. You must then submit your architecture and approach via the approach form, and finally submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video before the deadline.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > How to participate",
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "1. Register | Fill in the registration form with your details: name, phone, email, LinkedIn and previous similar projects.\n2. Join the WhatsApp community | Join the official group. The problem statement is pinned there. You also get daily touchpoints, doubt resolution and updates.\n3. Submit your approach | Share your architecture and approach for the problem statement through the approach form. If you are eligible, you will receive an API key from us.\n4. Submit deliverables | Submit your GitHub repository URL, deployed application URL and a 2 to 3 minute explanation video through the deliverables form, before the deadline. All three are mandatory.",
+          "stated": true,
+          "answer": "To join the FDE Talent Hunt, first fill in the registration form at alumnx.com/fde-talent-hunt with your details. Next, join the official WhatsApp community to access the problem statement and support. You must then submit your architecture and approach via the approach form, and finally submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video before the deadline."
+        }
+      ],
+      "sections": [
+        1,
+        2
+      ],
+      "program": "talent hunt"
+    },
+    "cost_usd": 0.0014236499999999998,
+    "ai_seconds": 6.02,
+    "chat": [
+      "bc75716e-ad34-48f7-a17f-724a9f8b07fc",
+      "6fd7077d-0d6f-48ed-a3ba-1870465ba541"
+    ]
+  }
+]

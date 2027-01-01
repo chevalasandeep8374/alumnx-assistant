@@ -26,10 +26,12 @@ AMOUNT = r"(lakh|lac|lpa|crore|thousand|k)s?\b"
 RUPEES = r"(?:₹|(?<![a-z])(?:rs|inr|rupees?)\.?)"
 ENDINGS = r"(?:com|in|org|net|io|ai|co|dev|app|edu|gov|me|info|ly|gle|gl|be|xyz|site|online|page|link|academy|us|uk)"
 REST = r"[^\s<>()\[\]\"'|]"
-# "The documents do not mention instalments" or "There is no information about it".
+# "The documents do not mention instalments", "There is no information about it" or "We do not state the price".
 NOT_THERE = re.compile(
     r"\b(?:documents?|sections?|information)\b[^.!?]{0,60}(?:\bnot|n['’]t|\bnahin?)\b"
-    r"|\bno\s+(?:\w+\s+)?(?:information|mention)\b", re.IGNORECASE
+    r"|\bno\s+(?:\w+\s+)?(?:information|mention)\b"
+    r"|(?:\bnot|n['’]t)\s+(?:yet\s+)?(?:stated?|mention(?:ed)?|specif(?:y|ied)|publish(?:ed)?|disclosed?)\b"
+    r"|\bmention\s+nahin?\b", re.IGNORECASE
 )
 WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 
@@ -47,6 +49,17 @@ class Fact(NamedTuple):
 def says_not_there(answer):
     """Whether the answer only tells that the information is missing. That is no answer, so it must become a refusal."""
     return bool(NOT_THERE.search(answer))
+
+
+def is_quoted(quote, source):
+    """Whether every word of a quote stands in the source. A model may leave out the middle of a long row, so the order
+    is not compared."""
+    words = words_of(quote)
+    return bool(words) and words <= words_of(source)
+
+
+def words_of(text):
+    return set(re.findall(r"\w+", text.lower()))
 
 
 def problems(answer, source, question=""):

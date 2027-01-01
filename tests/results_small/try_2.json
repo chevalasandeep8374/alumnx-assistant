@@ -1,0 +1,191 @@
+[
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "You must fill in the registration form with your details, join the official WhatsApp community, and submit your approach through the approach form to receive an API key. Finally, you need to submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video through the deliverables form before the deadline.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > How to participate"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "1. Register | Fill in the registration form with your details: name, phone, email, LinkedIn and previous similar projects.\n2. Join the WhatsApp community | Join the official group. The problem statement is pinned there. You also get daily touchpoints, doubt resolution and updates.\n3. Submit your approach | Share your architecture and approach for the problem statement through the approach form. If you are eligible, you will receive an API key from us.\n4. Submit deliverables | Submit your GitHub repository URL, deployed application URL and a 2 to 3 minute explanation video through the deliverables form, before the deadline. All three are mandatory.",
+          "stated": true,
+          "answer": "You must fill in the registration form with your details, join the official WhatsApp community, and submit your approach through the approach form to receive an API key. Finally, you need to submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video through the deliverables form before the deadline."
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "talent hunt"
+    },
+    "cost_usd": 0.0013409000000000001,
+    "ai_seconds": 6.024,
+    "chat": [
+      "a2bf87f7-6617-453f-b56e-dc9bdbf3fb0b",
+      "657dfaee-ec1b-4afa-9497-73b429b87c91"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "To join the FDE Talent Hunt, register with your details and join the official WhatsApp community to access the problem statement. You must then submit your architecture and approach through the approach form to receive an API key. Finally, submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video through the deliverables form before the deadline.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > How to participate"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "1. Register | Fill in the registration form with your details: name, phone, email, LinkedIn and previous similar projects. 2. Join the WhatsApp community | Join the official group. The problem statement is pinned there. You also get daily touchpoints, doubt resolution and updates. 3. Submit your approach | Share your architecture and approach for the problem statement through the approach form. If you are eligible, you will receive an API key from us. 4. Submit deliverables | Submit your GitHub repository URL, deployed application URL and a 2 to 3 minute explanation video through the deliverables form, before the deadline. All three are mandatory.",
+          "stated": true,
+          "answer": "To join the FDE Talent Hunt, register with your details and join the official WhatsApp community to access the problem statement. You must then submit your architecture and approach through the approach form to receive an API key. Finally, submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video through the deliverables form before the deadline."
+        }
+      ],
+      "sections": [
+        1
+      ],
+      "program": "talent hunt"
+    },
+    "cost_usd": 0.0013784,
+    "ai_seconds": 6.924,
+    "chat": [
+      "8c9baa85-0cd0-4184-8560-7977d1c8e062",
+      "72b69d2a-a44b-475b-9ecb-3602a53cce44"
+    ]
+  },
+  {
+    "number": 22,
+    "kind": "known",
+    "question": "How do I join the FDE Talent Hunt?",
+    "answer": "To join the FDE Talent Hunt, register with your details at alumnx.com/fde-talent-hunt and join the official WhatsApp community to access the problem statement. You must then submit your architecture approach via the approach form to receive an API key. Finally, submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video through the deliverables form before the deadline.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "6. FDE Talent Hunt > How to participate",
+      "6. FDE Talent Hunt > Why join"
+    ],
+    "intent": "knowledge",
+    "first_try": null,
+    "retried": false,
+    "draft": {
+      "parts": [
+        {
+          "asked": "How do I join the FDE Talent Hunt?",
+          "quote": "1. Register | Fill in the registration form with your details: name, phone, email, LinkedIn and previous similar projects.\n2. Join the WhatsApp community | Join the official group. The problem statement is pinned there. You also get daily touchpoints, doubt resolution and updates.\n3. Submit your approach | Share your architecture and approach for the problem statement through the approach form. If you are eligible, you will receive an API key from us.\n4. Submit deliverables | Submit your GitHub repository URL, deployed application URL and a 2 to 3 minute explanation video through the deliverables form, before the deadline. All three are mandatory.",
+          "stated": true,
+          "answer": "To join the FDE Talent Hunt, register with your details at alumnx.com/fde-talent-hunt and join the official WhatsApp community to access the problem statement. You must then submit your architecture approach via the approach form to receive an API key. Finally, submit your GitHub repository URL, deployed application URL, and a 2 to 3 minute explanation video through the deliverables form before the deadline."
+        }
+      ],
+      "sections": [
+        1,
+        2
+      ],
+      "program": "talent hunt"
+    },
+    "cost_usd": 0.0014054,
+    "ai_seconds": 6.861,
+    "chat": [
+      "f70c2690-b73a-41e3-a899-d9db6d490da8",
+      "d7a4440e-ae62-481d-a76a-3423bb94b4e4"
+    ]
+  },
+  {
+    "number": 109,
+    "kind": "two parts",
+    "question": "When does the accelerator start, and do I get a laptop from you?",
+    "answer": "The AI FDE Accelerator runs from 18 January to 26 February 2027. I could not find one part in the information I have, and I do not want to guess: \"do I get a laptop from you\". Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "3. Our programs and curriculum > 3.1 AI FDE Accelerator"
+    ],
+    "intent": "knowledge",
+    "first_try": "Only a part of the answer was in the 6 sections that were given. Missing: do I get a laptop from you.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "When does the accelerator start",
+          "quote": "18 Jan to 26 Feb 2027",
+          "stated": true,
+          "answer": "The AI FDE Accelerator runs from 18 January to 26 February 2027."
+        },
+        {
+          "asked": "do I get a laptop from you?",
+          "quote": "",
+          "stated": false,
+          "answer": ""
+        }
+      ],
+      "sections": [
+        12
+      ],
+      "program": "accelerator"
+    },
+    "cost_usd": 0.0050646499999999995,
+    "ai_seconds": 8.902,
+    "chat": [
+      "8000295a-8e00-4cb4-bc10-42b0b345f297",
+      "19db5734-202c-4c3b-b1ad-5b64a1bbf5fd"
+    ]
+  },
+  {
+    "number": 110,
+    "kind": "two parts",
+    "question": "aapka office kahan hai aur subah kitne baje khulta hai?",
+    "answer": "Humara office 5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad, Telangana 500084 mein hai. I could not find one part in the information I have, and I do not want to guess: \"subah kitne baje khulta hai\". Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.",
+    "passed": true,
+    "reason": "",
+    "answered": true,
+    "sources": [
+      "1. About Alumnx AI Labs > Contact"
+    ],
+    "intent": "knowledge",
+    "first_try": "Only a part of the answer was in the 6 sections that were given. Missing: aur subah kitne baje khulta hai.",
+    "retried": true,
+    "draft": {
+      "parts": [
+        {
+          "asked": "aapka office kahan hai",
+          "quote": "Office | 5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad, Telangana 500084",
+          "stated": true,
+          "answer": "Humara office 5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad, Telangana 500084 mein hai."
+        },
+        {
+          "asked": "subah kitne baje khulta hai",
+          "quote": "18 Jan to 26 Feb 2027 6 weeks, live | 9 to 10 PM IST live sessions with Vijender, Mon to Fri | 11 AM to 4 PM IST hands-on project sessions, Saturdays",
+          "stated": false,
+          "answer": ""
+        }
+      ],
+      "sections": [
+        6
+      ],
+      "program": "none"
+    },
+    "cost_usd": 0.00366555,
+    "ai_seconds": 4.467,
+    "chat": [
+      "eae22eb4-cf25-46c1-8a86-1bdae5a4013b",
+      "802bc090-8cb3-4248-8eb2-e9270f349d6c"
+    ]
+  }
+]

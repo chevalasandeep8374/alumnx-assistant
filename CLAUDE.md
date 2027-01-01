@@ -62,6 +62,10 @@ One message travels like this:
 
 **Lane A, knowledge:** complete a follow-up question, or one that needs facts about the visitor, search 6 sections, 5 Write, 6 Check.
 If the check fails, retry once with the whole Knowledge Base and more thinking, then check again.
+The model first names each thing that was asked, copies the words of a section that say exactly this, and only then decides if they answer it.
+A fact about something similar is no answer. Plain code checks that the copied words really stand in the section.
+If only one part of a question is known, the visitor gets this part, and plain code adds which part we do not know, with the contact.
+Such an answer counts as answered. No answer may promise or describe something that the sections do not say.
 The check also compares programs: facts about only one program pass only if the question means that program. The section headings say which program it is, not the model.
 If it still fails, give an honest refusal.
 If Gemini cannot do the retry now, we did not check, so never say "not in the Knowledge Base".
@@ -83,6 +87,8 @@ The summary has two parts: all facts about the visitor (name, job, experience, c
 The model names only new or corrected facts. Plain code keeps the others, so no update can lose one.
 
 The understand call fills fixed fields: follow_up, needs_facts, intent, topic and sentiment. The intent "unsure" leads to one short question.
+It also gets the headings of the Knowledge Base, so it knows our own projects and success stories without a list in the prompt.
+"Off topic" is only for messages that are clearly not about Alumnx, AI careers or jobs. When in doubt, search.
 Its confidences are only what the model thinks of itself. They are kept, but they never choose the lane.
 It also says: does the answer depend on facts about the visitor? If yes, these facts are added when the question is completed.
 So "Which program fits me?" after "I am a CXO in a bank" searches for senior professionals.
@@ -188,11 +194,12 @@ and `web/components/dashboard` shows. The page for visitors does not link to it.
 **The 40 questions:** `tests/questions_40.json` holds 25 known questions, 5 follow-ups and 10 that the Knowledge Base does not answer.
 `tests/ask_40.py` asks them with the real AI, and `tests/grader.py` decides with plain code.
 
-- Start one run from the project root: `backend\.venv\Scripts\python tests\ask_40.py NAME`. It costs about 0.10 USD and stops before 0.15 USD.
+- Start one run from the project root: `backend\.venv\Scripts\python tests\ask_40.py NAME`. It costs about 0.06 USD and stops before 0.10 USD.
 - Every run has its own file in `tests/results_40`. It is kept even when it is bad, and a finished run is never asked again.
 - A known answer needs every fact: one of the fixed wordings in English or Hinglish, and the exact number, price, date, name or link.
   An unknown question passes only with our own fixed refusal.
 - When the connection, the key or the budget fails, the run stops. The same command goes on with the same question.
+- `tests/ask_small.py NAME` is the small test after a change, with 10 other questions (`tests/questions_new_10.json`). Run it before all 40.
 - Fix the cause in the search, the prompts or the checker. Never write a rule for one question, and never make a question easier.
 
 ## 4. Gemini facts

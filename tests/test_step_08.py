@@ -34,8 +34,8 @@ from main import app  # noqa: E402
 from understand import UNDERSTAND  # noqa: E402
 
 PRIVATE = "my secret salary is 77 lakh"
-GOOD = {"sections": [1], "program": "none", "found": True, "answer": "We teach AI."}
-NOT_THERE = {"sections": [], "program": "none", "found": False, "answer": ""}
+GOOD = {"sections": [1], "program": "none", "answer": "We teach AI."}
+NOT_THERE = {"parts": [{"asked": "what you teach", "quote": "", "stated": False, "answer": ""}], "sections": [], "program": "none"}
 YOU_SAID = {"said": "3 years", "about_alumnx": False, "answer": "You said you have 3 years of experience."}
 
 
@@ -97,7 +97,10 @@ class FakeGemini(OneConnection):
             return {**dict.fromkeys(memory.FACTS, ""), "chat": "fees", **self.said(len(self.asked(name)))}
         if name == "answer from chat":
             return self.recall
-        return self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0]
+        draft = self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0]
+        first = json.loads(self.calls[-1][1])["sections"][0]  # a good reply quotes the section that it names
+        quote = first["text"][:60].rsplit(" ", 1)[0]
+        return {"parts": [{"asked": "what you teach", "quote": quote, "stated": True, "answer": draft.get("answer", "")}], **draft}
 
     def names(self):
         return [name for name, _ in self.calls]

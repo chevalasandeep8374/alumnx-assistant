@@ -98,15 +98,29 @@ MISSING = [
     "The documents do not provide information regarding payment in installments for our programs.",
     "The sections don't mention a hostel.", "Information about EMI is not available.",
     "There is no information about a hostel.", "Hostel ki information nahi hai.", "There is no mention of instalments.",
+    "The program has a certificate. We do not state how long it is valid.", "The price is not mentioned.",
+    "We have not published the date yet.", "We don't specify a dress code.", "Hostel ka koi mention nahi hai.",
 ]
 NOT_MISSING = [
     "No prior AI experience is needed, but you should be comfortable programming.", "We do not guarantee a job.",
     "No, the fee is ₹20,060.", "For more information, write to support@alumnx.com. We do not share your data.",
     "One system answers questions over hundreds of documents.", "You do not need a technical background.",
+    "It is not a promise of any outcome, and not investment advice.", "Mention your goals in the form. No degree is needed.",
 ]
 
 
+# A quote is copied from a section. The model may leave out the middle of a row, but it may not add a word.
+QUOTED = ["₹20,060 incl. GST", "standard | ₹20,060 incl. GST", "Jobs from startups ... with a form for recruiters", "18 Jan to 26 Feb 2027"]
+NOT_QUOTED = ["", " | ", "₹20,060 excl. GST", "Recordings of the classes", "20,061", "The fee is ₹20,060"]
+
+
 class Checker(unittest.TestCase):
+    def test_must_a_quote_stands_in_the_source_word_by_word(self):
+        for quotes, there in ((QUOTED, True), (NOT_QUOTED, False)):
+            for quote in quotes:
+                with self.subTest(quote=quote):
+                    self.assertEqual(checker.is_quoted(quote, SOURCE), there)
+
     def test_must_an_answer_that_only_says_it_is_missing_is_noticed(self):
         for answers, missing in ((MISSING, True), (NOT_MISSING, False)):
             for answer in answers:
@@ -143,7 +157,10 @@ WHOLE = SIX + [
     Found(8, "Support", "TA support from 5 to 7 PM IST.", {}),
 ]
 CHAT = [{"role": "user", "text": "How long is the accelerator?"}, {"role": "assistant", "text": "6 weeks."}]
-NOT_THERE = {"sections": [], "program": "none", "found": False, "answer": ""}
+NOT_THERE = {"parts": [{"asked": "the fee", "quote": "", "stated": False, "answer": ""}], "sections": [], "program": "none"}
+# The model often writes about a part that it does not know. That must never reach the visitor.
+FEE = {"asked": "the fee", "quote": "Standard costs ₹20,060.", "stated": True, "answer": "The fee is ₹20,060."}
+HOSTEL = {"asked": "whether you have a hostel", "quote": "", "stated": False, "answer": "We do not have a hostel."}
 
 
 class Flow(unittest.TestCase):
@@ -162,11 +179,20 @@ class Flow(unittest.TestCase):
 
     def ask(self, *replies, message="What is the fee?", **options):
         """A reply is a text, or the fields that differ from a good answer about the fee."""
-        good = {"sections": [1], "program": "accelerator", "found": True, "answer": "The fee is ₹20,060."}
-        self.gemini.side_effect = [
-            answer.Reply(**{**good, **reply}) if isinstance(reply, dict) else reply for reply in replies
-        ]
+        good = {"sections": [1], "program": "accelerator", "answer": "The fee is ₹20,060."}
+        drafts = [{**good, **reply} if isinstance(reply, dict) else reply for reply in replies]
+        given = [self.search.return_value, WHOLE]  # the first draft sees six sections, the retry sees all
+        for draft in drafts:
+            if isinstance(draft, dict):
+                draft.setdefault("parts", [self.fee(draft["sections"], given[0], draft["answer"])])
+                del given[:len(given) - 1]
+        self.gemini.side_effect = [answer.Reply(**draft) if isinstance(draft, dict) else draft for draft in drafts]
         return answer.answer(message, **options)
+
+    def fee(self, numbers, sections, text="The fee is ₹20,060."):
+        """A part that is stated. Its quote stands in the sections that the reply names."""
+        quote = " ".join(sections[number - 1].text for number in numbers if number <= len(sections))
+        return {"asked": "the fee", "quote": quote, "stated": True, "answer": text}
 
     def steps(self):
         return [call.args[0] for call in self.gemini.call_args_list]
@@ -202,6 +228,11 @@ class Flow(unittest.TestCase):
             ("only says that it is missing", {"answer": MISSING[0]}, "was not in the 6 sections"),
             ("wrong price", {"answer": "The fee is ₹15,000."}, "price ₹15,000"),
             ("right price, wrong section", {"sections": [3]}, "price ₹20,060"),
+            ("only something similar", {"parts": [{**FEE, "stated": False}]}, "was not in the 6 sections"),
+            ("invented quote", {"parts": [{**FEE, "quote": "Nobody pays"}]}, "quoted words that are not in the sections"),
+            ("no quote", {"parts": [{**FEE, "quote": ""}]}, "quoted words that are not in the sections"),
+            ("one of two parts without an answer", {"parts": [FEE, {**FEE, "answer": ""}]}, "was not in the 6 sections"),
+            ("names nothing that was asked", {"parts": []}, "was not in the 6 sections"),
         ):
             with self.subTest(name):
                 self.gemini.reset_mock()
@@ -268,6 +299,40 @@ class Flow(unittest.TestCase):
                 self.assertNotIn("15,000", result.text)
                 self.assertNotIn("documents", result.text)
                 self.assertEqual(self.steps(), ["write", "retry"])
+
+    def test_must_a_fact_about_something_similar_ends_as_a_refusal_and_counts_as_unanswered(self):
+        similar = {"parts": [{**FEE, "asked": "the fee for two", "stated": False}]}
+        result = self.ask(similar, similar)
+        self.assertEqual(result.text, answer.with_contact(answer.NOT_THERE, WHOLE))
+        self.assertEqual((result.answered, result.sources, result.retried), (False, [], True))
+
+    def test_must_a_question_with_two_parts_gets_the_known_part_and_hears_which_part_we_do_not_know(self):
+        half = {"parts": [FEE, HOSTEL]}
+        result = self.ask(half, half, message="What is the fee, and do you have a hostel?")
+        self.assertEqual(self.steps(), ["write", "retry"])  # the other part can stand in another section
+        self.assertIn("Missing: whether you have a hostel.", self.sent()["first_try"])
+        self.assertEqual(result.text, "The fee is ₹20,060. I could not find one part in the information I have, and I do not want to "
+                         'guess: "whether you have a hostel". '
+                         "Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, "
+                         "and our team will help you.")
+        self.assertEqual((result.answered, result.sources), (True, ["Heading 1"]))
+
+    def test_must_the_answers_of_all_stated_parts_are_shown(self):
+        start = {"asked": "the start", "quote": "starts on 18 Jan 2027", "stated": True, "answer": "It starts on 18 January 2027."}
+        result = self.ask({"parts": [FEE, start], "sections": [1, 2]})
+        self.assertEqual((result.text, result.answered), ("The fee is ₹20,060. It starts on 18 January 2027.", True))
+
+    def test_must_the_retry_can_find_the_other_part(self):
+        result = self.ask({"parts": [FEE, HOSTEL]}, {})
+        self.assertEqual((result.text, result.answered, result.retried), ("The fee is ₹20,060.", True, True))
+
+    def test_must_no_price_date_or_link_comes_back_in_the_part_that_we_do_not_know(self):
+        for asked in ("the discount of 50%", "whether I can pay ₹500", "whether it also starts on 9 March", "if evil.com is yours"):
+            with self.subTest(asked=asked):
+                half = {"parts": [FEE, {**HOSTEL, "asked": asked}]}
+                result = self.ask(half, half)
+                self.assertIn("guess: the other part of your question. Please write", result.text)
+                self.assertNotIn(asked, result.text)
 
     def test_must_a_retry_that_gemini_cannot_do_now_is_not_the_same_as_not_there(self):
         for problem in (Unavailable("HTTP 502"), TooManyRequests("30 a minute"), BudgetUsedUp("used up")):
