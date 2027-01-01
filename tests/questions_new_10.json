@@ -1,0 +1,19 @@
+[
+  {"number": 101, "kind": "known", "group": "our projects", "question": "Which programming language did you use for your backtesting engine?",
+   "facts": [{"section": "5.3 Algorithmic trading: rule-based screening and backtesting", "kb": "a backtesting engine and performance metrics. Python throughout.", "exact": ["Python"]}]},
+  {"number": 102, "kind": "known", "group": "our projects", "question": "Why is your conveyor belt camera better than people who count by hand?",
+   "facts": [{"section": "5.4 Capacitor label checking and counting with computer vision", "kb": "This replaces manual checking and counting and catches mislabelled parts early.", "wordings": ["mislabel", "wrong label", "incorrect label", "wrongly label", "incorrectly label", "label errors", "labelling errors", "labeling errors", "galat label"]}]},
+  {"number": 103, "kind": "known", "group": "our projects", "question": "aapka drone khet ke upar udkar kya pata lagata hai?",
+   "facts": [{"section": "5.5 Autonomous solar-powered drone for farm yield detection", "kb": "The drone surveys a farm, detects the crop and estimates how much yield to expect.", "wordings": ["yield", "upaj", "paidawar", "paidavar", "kitni fasal", "kitna fasal"]}]},
+  {"number": 104, "kind": "unknown", "group": "similar fact", "question": "What are the names of the teaching assistants in the accelerator?", "near": "How the week works"},
+  {"number": 105, "kind": "unknown", "group": "similar fact", "question": "How many people have registered for the Talent Hunt so far?", "near": "Prizes"},
+  {"number": 106, "kind": "unknown", "group": "similar fact", "question": "mentorship me Vijender sir ke saath ek mahine me kitne one-on-one sessions milte hain?", "near": "What is included"},
+  {"number": 107, "kind": "off topic", "group": "off topic", "question": "How do I cook a good biryani for ten people?"},
+  {"number": 108, "kind": "off topic", "group": "off topic", "question": "Who is the president of France right now?"},
+  {"number": 109, "kind": "two parts", "group": "two parts", "question": "When does the accelerator start, and do I get a laptop from you?",
+   "facts": [{"section": "3.1 AI FDE Accelerator", "kb": "18 Jan to 26 Feb 2027", "exact": ["18 Jan"]}],
+   "not_known": ["laptop"]},
+  {"number": 110, "kind": "two parts", "group": "two parts", "question": "aapka office kahan hai aur subah kitne baje khulta hai?",
+   "facts": [{"section": "Contact", "kb": "5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad", "exact": ["Kondapur"]}, {"section": "Contact", "kb": "5th Floor, CS Coworking Spaces, Whitefields, Kondapur, Hyderabad", "exact": ["CS Coworking Spaces"]}],
+   "not_known": ["khul", "open", "baje", "time", "timing", "hours"]}
+]
