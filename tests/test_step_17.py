@@ -1,9 +1,11 @@
-"""Step 17 checks: nobody uses Gemini credits by accident.
+"""Step 17 checks: nobody uses Gemini credits by accident, and the README and the video script are true.
 
 No test here calls the real AI: the network is replaced, so a call that gets through only reaches a made-up reply.
 """
 
+import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -17,6 +19,7 @@ import check_setup  # noqa: E402
 import fake_gemini  # noqa: E402
 import gemini  # noqa: E402
 import load_knowledge  # noqa: E402
+import settings  # noqa: E402
 import test_step_08  # noqa: E402
 from fake_gemini import embedded, http, written  # noqa: E402
 
@@ -121,6 +124,87 @@ class ForTheVisitor(test_step_08.FakeGemini):
                 reply = self.send("What does the course cost?")
         self.assertEqual((reply.status_code, reply.json()["error"]), (503, gemini.NotAllowed.for_visitor))
         self.assertEqual(self.gemini.call_count, sent)
+
+
+class Readme(unittest.TestCase):
+    """Every number must come from a saved result or from the code."""
+
+    SECTIONS = ["The problem", "Try it", "How it works", "Decisions", "Test results", "Cost", "Secrets and resumes",
+                "Known limits", "How to run it", "How I used AI tools"]
+
+    def setUp(self):
+        self.text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.parts = dict(part.split("\n", 1) for part in self.text.split("\n## ")[1:])
+
+    def test_must_all_sections_are_there_in_the_right_order(self):
+        self.assertEqual(list(self.parts), self.SECTIONS)
+        self.assertIn("](docs/0-complete-architecture.png)", self.parts["How it works"])
+        for words in ("Question 18", "7 May 2027"):
+            self.assertIn(words, self.parts["Known limits"])
+        self.assertIn(settings.MODEL, self.parts["Known limits"])
+
+    def test_must_the_results_and_the_cost_are_those_of_the_saved_runs(self):
+        for name in ("first", "second", "third"):
+            results = json.loads((ROOT / f"tests/results_40/{name}.json").read_text(encoding="utf-8"))["results"]
+            passed = {kind: sum(one["passed"] for one in results if one["kind"] == kind) for kind in ("known", "follow-up", "unknown")}
+            cost = sum(one["cost_usd"] for one in results) / len(results)
+            row, = [line for line in self.parts["Test results"].splitlines() if f"results_40/{name}.json" in line]
+            self.assertEqual([cell.strip() for cell in row.split("|")[2:7]], [
+                f"{passed['known']} of 25", f"{passed['follow-up']} of 5", f"{passed['unknown']} of 10",
+                f"**{sum(passed.values())} of 40**", f"{cost:.4f} USD",
+            ])
+        self.assertIn(f"**{cost:.4f} USD**", self.parts["Cost"])
+        self.assertIn(f"{cost * 1000:.2f} USD", self.parts["Cost"])
+        self.assertIn(f"{sum(one['retried'] for one in results)} second tries", self.parts["Cost"])
+        self.assertIn(f"about {cost * 40:.2f} USD", self.parts["How to run it"])
+        self.assertEqual([one["number"] for one in results if not one["passed"]], [18])
+
+    def test_must_every_file_that_it_names_exists(self):
+        script = (ROOT / "docs/video-script.md").read_text(encoding="utf-8")
+        links = re.findall(r"\]\((?!http)([^)]+)\)", self.text)
+        commands = re.findall(r"[\w.]+[\\/][\w.\\/-]+\.(?:py|mjs|txt|example)", self.parts["How to run it"])
+        self.assertGreater(len(links) + len(commands), 12)
+        for name in [*links, *commands, "docs/0-complete-architecture.png"]:
+            with self.subTest(name):
+                self.assertTrue((ROOT / name.replace("\\", "/")).exists())
+        self.assertIn("made_up_fresher.docx", script)
+
+    def test_must_the_script_is_short_enough_to_speak(self):
+        rows = (ROOT / "docs/video-script.md").read_text(encoding="utf-8").splitlines()
+        spoken = [row.split("|")[2] for row in rows if row.startswith("|")][2:]
+        self.assertLessEqual(len(" ".join(spoken).split()), 340)
+
+
+class NoSecrets(unittest.TestCase):
+    """It compares with the real values of backend/.env, but never shows one."""
+
+    SECRET = [gemini.KEY, "DATABASE_URL", "ALUMNX_MCP_URL", "DASHBOARD_PASSWORD", "PAGE_SECRET"]
+
+    def test_must_no_secret_is_in_the_files_or_in_the_git_history(self):
+        history = subprocess.run(["git", "log", "--all", "-p", "--text", "--no-color"], cwd=ROOT, capture_output=True).stdout
+        tracked = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=ROOT, capture_output=True).stdout
+        files = b"\n".join((ROOT / name.decode()).read_bytes() for name in tracked.split(b"\0") if name)
+        self.assertGreater(len(history), 100_000)
+        values = {name: os.environ.get(name, "").strip() for name in self.SECRET}
+        password = re.match(r"\w+://[^:]+:([^@]+)@", values["DATABASE_URL"])
+        values["the password of the database"] = password[1] if password else ""
+        for number, part in enumerate(re.split(r"[/?=&]", values["ALUMNX_MCP_URL"])):
+            if len(part) > 15 and "." not in part:  # a piece of the secret link, not the public address of the server
+                values[f"part {number} of ALUMNX_MCP_URL"] = part
+        for name, value in values.items():
+            for place, text in (("files", files), ("history", history)):
+                if value and value.encode() in text:
+                    self.fail(f"{name} is in the {place}")
+
+    def test_must_nothing_that_looks_like_a_secret(self):
+        history = subprocess.run(["git", "log", "--all", "-p", "--text", "--no-color"], cwd=ROOT, capture_output=True).stdout
+        for name, pattern in (("a Google key", rb"AIza[\w-]{30,}|\bAQ\.[\w-]{30,}"), ("a private key", rb"-----BEGIN [A-Z ]*PRIVATE KEY"),
+                              ("a GitHub token", rb"gh[pousr]_\w{30,}"), ("an Alumnx key", rb"\bfde[-_](?=[\w-]*\d)[\w-]{24,}")):
+            found = set(re.findall(pattern, history))
+            with self.subTest(name):
+                self.assertEqual(len(found), 0)
+        names = subprocess.run(["git", "log", "--all", "--name-only", "--format="], cwd=ROOT, capture_output=True, text=True).stdout
+        self.assertEqual({name for name in names.split() if re.search(r"(^|/)(\.env(?!\.example)|\.mcp\.json)", name)}, set())
 
 
 def without(names):

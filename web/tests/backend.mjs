@@ -1,4 +1,5 @@
 // A made-up backend with the same addresses and replies as backend/main.py. The text of a message chooses what happens.
+// Without a port and a secret it takes the place of the real backend for "npm run dev".
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { OVERVIEWS, PASSWORDS, WAIT, openChat } from "./dashboard-data.mjs";
@@ -78,7 +79,7 @@ function dashboard(path, cookies, body) {
 }
 
 async function handle(request, body) {
-  if (request.headers["x-page-secret"] !== process.argv[3]) return [403, { error: "Please use the web page." }];
+  if (request.headers["x-page-secret"] !== (process.argv[3] ?? "")) return [403, { error: "Please use the web page." }];
   const cookie = request.headers.cookie?.match(/visitor=([\w-]+)/)?.[1];
   const visitor = visitors.has(cookie) ? cookie : randomUUID();
   const chats = visitors.get(cookie) ?? [];
@@ -143,4 +144,4 @@ createServer(async (request, response) => {
   const cookie = visitor?.includes("=") ? visitor : visitor && `visitor=${visitor}; HttpOnly; Path=/; SameSite=lax`;
   if (cookie) response.setHeader("set-cookie", cookie);
   response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(reply));
-}).listen(Number(process.argv[2]), "127.0.0.1");
+}).listen(Number(process.argv[2] ?? 8000), "127.0.0.1");
