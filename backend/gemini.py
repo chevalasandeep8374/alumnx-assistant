@@ -3,6 +3,7 @@
 generate writes a text or fills fixed fields, embed turns text into numbers for search, budget asks what is left.
 Every call to a model saves one row in model_calls, also when the reply is useless.
 Every Gemini problem ends as one GeminiError. An Unavailable one also holds the words for the visitor.
+Every call costs credits, so only the live app on Render may call the real server. See may_call.
 """
 
 import json
@@ -12,6 +13,7 @@ import threading
 import time
 from collections import deque
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 import httpx2
 from google import genai
@@ -58,6 +60,15 @@ class Unavailable(GeminiError):
 
 class TooManyRequests(Unavailable):
     for_visitor = "Many questions are coming in at the moment. Please try again in a minute."
+
+
+class NotAllowed(Unavailable):
+    """Nothing was sent, so nothing was paid and no cost row is saved."""
+
+    for_visitor = (
+        "Real AI calls are switched off on this computer, so this message cost nothing. To switch them on, set "
+        "ALLOW_REAL_AI=true in backend/.env."
+    )
 
 
 class BudgetUsedUp(Unavailable):
@@ -132,6 +143,16 @@ def budget():
         raise GeminiError(f"The server gave no usable answer ({type(error).__name__})") from None
 
 
+def may_call():
+    """Whether a call may leave this computer. Render sets RENDER=true by itself, so the live app needs no new setting.
+
+    Everywhere else the owner must set ALLOW_REAL_AI=true. A made-up server costs nothing, so the tests need no permission:
+    an address that ends with ".invalid" can never exist on the internet.
+    """
+    host = urlsplit(os.environ.get(SERVER, "").strip()).hostname or ""
+    return host.endswith(".invalid") or any(os.environ.get(name, "").strip().lower() == "true" for name in ("RENDER", "ALLOW_REAL_AI"))
+
+
 def cost_usd(model, input_tokens, cached_tokens, output_tokens):
     """Cached tokens are part of the input tokens, but have their own price."""
     price = PRICES[model]
@@ -145,6 +166,8 @@ def cost_usd(model, input_tokens, cached_tokens, output_tokens):
 
 def _call(step, model, send, read, ids, patience):
     """Send one request, read the reply, and save the row whatever happens."""
+    if not may_call():
+        raise NotAllowed("Real AI calls are switched off. Set ALLOW_REAL_AI=true to allow them")
     started = time.perf_counter()
     reply = None
     try:

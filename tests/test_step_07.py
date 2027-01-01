@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import answer  # noqa: E402
 import checker  # noqa: E402
+import fake_gemini  # noqa: E402
 from gemini import BudgetUsedUp, GeminiError, TooManyRequests, Unavailable  # noqa: E402
 from search import Found, all_sections  # noqa: E402
 from settings import RETRY_THINKING, THINKING  # noqa: E402
@@ -418,6 +419,7 @@ class KnowledgeBase(unittest.TestCase):
 
 
 @mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)  # more calls than one minute allows
+@fake_gemini.costs_credits
 class RealQuestions(unittest.TestCase):
     rows = REAL
 
@@ -435,6 +437,7 @@ class RealQuestions(unittest.TestCase):
 
 
 @mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)
+@fake_gemini.costs_credits
 class RealPrograms(unittest.TestCase):
     def test_must_the_program_that_a_question_means(self):
         rows = [(question, program) for program, questions in MEANT.items() for question in questions]
@@ -463,6 +466,7 @@ COMPLETED = [
 
 
 @mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)
+@fake_gemini.costs_credits
 class RealFollowUps(unittest.TestCase):
     def test_must_a_follow_up_is_about_the_program_that_it_names_itself(self):
         def complete(row):
@@ -476,6 +480,7 @@ class RealFollowUps(unittest.TestCase):
                     self.assertNotRegex(question, unwanted)
 
 
+@fake_gemini.costs_credits
 class RealQuestionsWithRetry(RealQuestions):
     rows = REAL_WITH_RETRY
 

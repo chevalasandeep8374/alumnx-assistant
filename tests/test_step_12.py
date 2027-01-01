@@ -591,6 +591,7 @@ class Upload(test_step_08.OneConnection):
             self.assertEqual(self.upload(file(FRESHER), headers={"x-page-secret": "made-up"}).status_code, 200)
 
 
+@fake_gemini.costs_credits
 class RealGemini(unittest.TestCase):
     """The three resumes with the real model. It saves only what the calls cost."""
 

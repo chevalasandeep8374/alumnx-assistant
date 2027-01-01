@@ -25,6 +25,7 @@ BACKEND = ROOT / "backend"
 sys.path.insert(0, str(BACKEND))
 
 import database  # noqa: E402  (loads backend/.env, so LIVE_URL is there too)
+import fake_gemini  # noqa: E402
 import main  # noqa: E402
 
 SERVICE, = yaml.safe_load((ROOT / "render.yaml").read_text(encoding="utf-8"))["services"]
@@ -100,7 +101,7 @@ class OnlyOurPage(unittest.TestCase):
                     self.assertNotIn("set-cookie", reply.headers)
 
     def test_must_the_page_and_the_health_check_get_in(self):
-        self.assertEqual(self.browser.get(main.HEALTH).json(), {"status": "ok"})
+        self.assertEqual(self.browser.get(main.HEALTH).json()["status"], "ok")
         self.assertEqual(self.browser.get("/docs", headers={"x-page-secret": SECRET}).status_code, 200)
 
     def test_must_no_server_on_the_way_may_store_a_reply(self):
@@ -117,9 +118,11 @@ class LikeOnRender(unittest.TestCase):
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
         command = shlex.split(SERVICE["startCommand"].replace("$PORT", str(port)))
-        # Render sets the last two by itself. With 4 workers, each one would count its own 28 requests a minute.
-        cls.settings = {**os.environ, "APP_ENV": "production", "PAGE_SECRET": SECRET, "FORWARDED_ALLOW_IPS": "*",
-                        "WEB_CONCURRENCY": "4"}
+        # Render sets the last three by itself. With 4 workers, each one would count its own 28 requests a minute. RENDER
+        # alone switches the real AI on, so the server of this test has an address that does not exist.
+        cls.settings = {**os.environ, "APP_ENV": "production", "PAGE_SECRET": SECRET, "ALLOW_REAL_AI": "",
+                        "GEMINI_BASE_URL": "https://gemini.example", "FORWARDED_ALLOW_IPS": "*", "WEB_CONCURRENCY": "4",
+                        "RENDER": "true"}
         cls.server = subprocess.Popen(
             [sys.executable, "-m", *command], cwd=BACKEND, env=cls.settings, stderr=subprocess.STDOUT,
             stdout=subprocess.PIPE, text=True,
@@ -141,7 +144,7 @@ class LikeOnRender(unittest.TestCase):
 
     def test_must_it_starts_and_answers(self):
         self.assertEqual(self.host, "0.0.0.0")  # with 127.0.0.1, Render could not reach it
-        self.assertEqual(httpx2.get(self.address + main.HEALTH).json(), {"status": "ok"})
+        self.assertEqual(httpx2.get(self.address + main.HEALTH).json(), {"status": "ok", "real_ai": True})
         self.assertEqual(httpx2.get(self.address + "/api/chats").status_code, 403)
 
     def test_must_one_process_and_no_visitor_address_in_the_log(self):
@@ -183,6 +186,7 @@ class Live(unittest.TestCase):
             self.assertIn(word, cookie)
         self.assertIn("no-store", self.opened.headers["cache-control"])
 
+    @fake_gemini.costs_credits
     def test_must_a_real_question_is_answered_saved_and_open_only_for_its_visitor(self):
         reply = self.browser.post("/api/messages", json={"text": "What does the AI FDE Accelerator cost?"}).json()
         self.assertTrue(reply["answered"], reply)

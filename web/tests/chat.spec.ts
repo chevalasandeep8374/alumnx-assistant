@@ -275,6 +275,15 @@ test("MUST: clear words for too many messages and for a failed answer", async ({
   await expect(alert(page)).toHaveCount(0);
 });
 
+test("MUST: when the AI budget is used up, the visitor reads how to reach Alumnx", async ({ page }) => {
+  await page.goto("/");
+  await send(page, "the budget is used up");
+  await expect(alert(page)).toContainText("The monthly budget for AI answers is used up. It starts again on the 1st.");
+  await expect(alert(page)).toContainText("+91 99490 14298");
+  await expect(alert(page)).toContainText("support@alumnx.com");
+  await expect(answers(page)).toHaveCount(0); // it is no answer
+});
+
 async function toListIfThere(page: Page) {
   await expect(page.getByRole("button", { name: "Back to your chats" })).toHaveCount(0); // there is no chat yet
 }

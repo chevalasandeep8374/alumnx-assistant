@@ -106,6 +106,7 @@ class Step02(unittest.TestCase):
         self.assertIn("Gemini: connected", text)
         self.assertIn("1000 tokens in, 2 out, $0.00025300", text)
 
+    @fake_gemini.costs_credits
     def test_must_rejected_key_fails_and_is_not_shown(self):
         """One request to the real server, with a made-up key."""
         ok, text = report({"GEMINI_FDE_TALENT_HUNT_KEY": "fakekey", "GEMINI_BASE_URL": ALUMNX_SERVER})

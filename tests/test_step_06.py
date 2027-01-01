@@ -188,6 +188,7 @@ ABOUT_THE_VISITOR = [
 
 
 @mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)  # more calls than one minute allows
+@fake_gemini.costs_credits
 class RealMessages(unittest.TestCase):
     def test_must_questions_about_the_chat_and_about_the_visitor(self):
         with ThreadPoolExecutor(4) as pool:

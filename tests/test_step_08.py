@@ -552,7 +552,7 @@ class Failures(FakeGemini):
 
     def test_must_health_needs_no_database_and_no_ai(self):
         self.replace("database.connect", side_effect=psycopg.OperationalError("down"))
-        self.assertEqual(self.browser.get("/api/health").json(), {"status": "ok"})
+        self.assertEqual(self.browser.get("/api/health").json(), {"status": "ok", "real_ai": True})
         self.assertEqual(self.calls, [])
 
 
@@ -565,6 +565,7 @@ class Graph(unittest.TestCase):
 
 
 @mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)  # more calls than one minute allows
+@fake_gemini.costs_credits
 class RealChat(OneConnection):
     def test_must_a_follow_up_uses_the_chat(self):
         chat = self.send("How long is the accelerator?").json()
@@ -585,6 +586,7 @@ OFFICE = "We are based in Hyderabad."
 
 
 @mock.patch("gemini.LONGEST_WAIT_FOR_A_TURN_SECONDS", 600)
+@fake_gemini.costs_credits
 class RealMemory(OneConnection):
     """The chats are written straight into the database, so only the questions cost something."""
 

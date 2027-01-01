@@ -680,6 +680,7 @@ class RealPortal(unittest.TestCase):
         self.assertLessEqual(set(pages), {one.link for one in fitting})
 
 
+@fake_gemini.costs_credits
 class RealGemini(test_step_08.OneConnection):
     """The real model and the real portal. The needs of the jobs are undone too, so each run reads them again."""
 

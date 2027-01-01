@@ -1,5 +1,7 @@
 """Say which settings are filled in, then connect once to the database and once to Gemini (about 0.00001 USD).
 
+Gemini is only asked with ALLOW_REAL_AI=true. Without it, this costs nothing and the key is not tested.
+
 Run from the project root: backend\\.venv\\Scripts\\python backend\\check_setup.py
 
 It never prints a value. Library errors can contain the address, the user or the key,
@@ -54,6 +56,8 @@ def check_gemini(key, server):
         gemini.generate(STEP, "Answer with one word.", "Hello")
         with database.connect() as connection:
             call = connection.execute(LAST_CALL, {"step": STEP}).fetchone()
+    except gemini.NotAllowed:
+        return True, "not asked, because ALLOW_REAL_AI is not true. So the key is not tested"
     except gemini.BudgetUsedUp:
         return False, "failed: the key works, but its monthly budget is used up"
     except gemini.GeminiError as error:

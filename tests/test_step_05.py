@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 import database  # noqa: E402
+import fake_gemini  # noqa: E402
 import gemini  # noqa: E402
 import load_knowledge as knowledge  # noqa: E402
 import search  # noqa: E402
@@ -181,6 +182,7 @@ class Searching(unittest.TestCase):
             found = connection.execute(search.BY_KEYWORD, values).fetchall()
         self.assertTrue(found[0][1].endswith("Success stories"))
 
+    @fake_gemini.costs_credits
     def test_must_real_questions_find_the_right_section(self):
         questions = {
             "Do you teach MCP?": "Curriculum, week by week",

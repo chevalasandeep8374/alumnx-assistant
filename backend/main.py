@@ -16,6 +16,7 @@ import agent
 import chats
 import dashboard
 import feedback
+import gemini
 import guard
 import login
 import profiles
@@ -87,7 +88,8 @@ def no_profile(request, error):
 
 @app.get(HEALTH)
 def health():
-    return {"status": "ok"}
+    """"real_ai" says whether this computer may call the real AI. So we can check the live app without paying."""
+    return {"status": "ok", "real_ai": gemini.may_call()}
 
 
 @app.post("/api/messages")

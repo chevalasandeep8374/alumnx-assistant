@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import unittest
 from pathlib import Path
 from unittest import mock
 
@@ -14,6 +15,13 @@ import gemini  # noqa: E402
 
 KEY = "made-up-key"
 SETTINGS = {gemini.KEY: KEY, gemini.SERVER: "https://gemini.invalid"}
+
+
+# For every test that asks the real AI, here or on the live page.
+costs_credits = unittest.skipUnless(
+    os.environ.get("ALLOW_REAL_AI", "").strip().lower() == "true",
+    "It costs Gemini credits. Set ALLOW_REAL_AI=true to run it.",
+)
 
 
 def start(test, answer=None):

@@ -119,6 +119,9 @@ async function handle(request, body) {
   }
   const { text, sent_id, chat_id } = JSON.parse(body);
   if (inWork.has(sent_id)) return [409, { error: "I am still working on this message.", chat_id: null }];
+  if (text.includes("used up")) {
+    return [503, { error: "The monthly budget for AI answers is used up. It starts again on the 1st. Please write to support@alumnx.com or message us on WhatsApp at +91 99490 14298, and our team will help you.", chat_id: null }];
+  }
   if (text.includes("limit")) {
     return [429, { error: "You sent many messages in a short time. Please wait a few minutes and try again.", chat_id: null }];
   }
