@@ -101,7 +101,7 @@ backend\.venv\Scripts\python -m pip install -r backend/requirements.txt -c backe
 copy backend\.env.example backend\.env
 ```
 
-Fill in `backend\.env`, then:
+Fill in `backend\.env`. Also write `ALLOW_REAL_AI=true` there, because loading the Knowledge Base and every answer need the real AI. Then:
 
 ```
 backend\.venv\Scripts\python backend\create_tables.py

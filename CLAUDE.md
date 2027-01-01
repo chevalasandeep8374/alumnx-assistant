@@ -202,6 +202,9 @@ and `web/components/dashboard` shows. The page for visitors does not link to it.
 - `tests/ask_small.py NAME` is the small test after a change, with 10 other questions (`tests/questions_new_10.json`). Run it before all 40.
 - Fix the cause in the search, the prompts or the checker. Never write a rule for one question, and never make a question easier.
 
+**README and video:** `README.md` is for a judge who has 3 minutes, and `docs/video-script.md` has at most 340 spoken words.
+`tests/test_step_17.py` compares every result in the README with the saved runs, and looks for our real secrets in all files and in the Git history.
+
 ## 4. Gemini facts
 
 Checked 30 December 2026. These are newer than Claude's training, so trust them over memory.
@@ -221,6 +224,11 @@ Prices are USD per 1 million tokens.
 - Thinking is `minimal` for every step, and `medium` only for the retry, which reads the whole Knowledge Base. Measured on 8 questions: at most 749 of the 4,096 reply tokens. Thinking counts as output.
 - Cached input is cheaper: 0.025 for `gemini-3.1-flash-lite`. All prices live in `backend/settings.py`.
 - `gemini-embedding-2` merges several texts into one vector, so send one text per call. Another embedding model would need all sections to be embedded again.
+- **No real AI call without the user's OK.** Since 1 January 2027 the rest of the budget is for the judges. `may_call` in `backend/gemini.py` refuses every
+  call unless Render sets `RENDER=true` or the user sets `ALLOW_REAL_AI=true`. Only the user may set it. A server that ends with `.invalid` is made up and needs no permission.
+- Tests that cost credits carry `@fake_gemini.costs_credits` and skip themselves without the permission. A question on the live page costs credits too.
+- `/api/health` says `real_ai`: true on Render, false on your own computer. So we can check the live app without a question.
+- A push or a deploy never loads the Knowledge Base. Only `backend/load_knowledge.py` does, by hand.
 - **Read the live docs before writing any Gemini call.** They are plain text at
   `https://aistudio.google.com/docs/PAGE.md`, with PAGE = `structured-output`, `thinking`, `embeddings` or `pricing`. Their examples use the Interactions API, which our server does not know.
 
