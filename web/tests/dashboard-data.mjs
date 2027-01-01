@@ -16,7 +16,7 @@ const question = (text, hoursAgo, times = 1) => ({ text, times, chat_id: OPEN_CH
 
 const FULL = {
   numbers: { chats: 142, questions: 310, without_reply: 3, about_alumnx: 240, answered: 199, cost_usd: 0.2521,
-    other_cost_usd: 1.9665, cost_per_question: 0.000813 },
+    other_cost_usd: 1.9665, total_cost_usd: 2.2186, cost_per_question: 0.000813 },
   unanswered: [
     { topic: "placement", times: 11, questions: [
       question("Which companies hired from the last batch, and in which roles?", 5, 4), question("Is there a job guarantee in writing?", 30, 2),
@@ -47,7 +47,7 @@ const FULL = {
   ],
 };
 const EMPTY = {
-  numbers: { chats: 0, questions: 0, without_reply: 0, about_alumnx: 0, answered: 0, cost_usd: 0, other_cost_usd: 0,
+  numbers: { chats: 0, questions: 0, without_reply: 0, about_alumnx: 0, answered: 0, cost_usd: 0, other_cost_usd: 0, total_cost_usd: 0,
     cost_per_question: null },
   unanswered: [], topics: [], sentiment: { human: null, ai: null, both: 0, same: 0 }, steps: [], days: [], chats: [],
 };

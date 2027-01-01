@@ -18,6 +18,10 @@ export default function Numbers({ overview }: { overview: Overview }) {
   const { numbers, unanswered, sentiment, chats } = overview;
   const topics = overview.topics.map(({ topic, ...row }) => ({ name: topicWord(topic), ...row }));
   const steps = overview.steps.map(({ step, ...row }) => ({ name: stepWord(step), ...row }));
+  const more: [string, string][] = [
+    ["Our own tests, the set-up and deleted chats", dollars(numbers.other_cost_usd, 4)],
+    ["All AI calls together", dollars(numbers.total_cost_usd, 4)],
+  ];
   const days = overview.days.map(({ day, ...row }) => ({ name: dayName(day), ...row }));
   return (
     <>
@@ -55,7 +59,7 @@ export default function Numbers({ overview }: { overview: Overview }) {
           {sentiment.both ? (
             <>
               <strong>{percent(sentiment.same, sentiment.both)}</strong> Human and AI agree on {count(sentiment.same)} of{" "}
-              {many(sentiment.both, "answer")} that have both ratings.
+              {many(sentiment.both, "answer")} that {sentiment.both === 1 ? "has" : "have"} both ratings.
             </>
           ) : (
             "How often human and AI agree appears here when an answer has both ratings."
@@ -65,18 +69,19 @@ export default function Numbers({ overview }: { overview: Overview }) {
 
       <Section
         title="Tokens and cost"
-        help={`The AI reads and writes text in tokens, pieces of about 4 letters, and every token costs money. All chats together cost ${money(numbers.cost_usd)}.`}
+        help="The AI reads and writes text in tokens, pieces of about 4 letters, and every token costs money. The charts show only the chats."
       >
         <div className="pair">
-          <Usage title="Cost per step of an answer" first="Step" rows={steps} parts={COST} show={money} chart={Bars} />
+          <Usage title="Cost per step of an answer" first="Step" rows={steps} parts={COST} show={money} chart={Bars} more={more} />
           <Usage title="Tokens per step of an answer" first="Step" rows={steps} parts={TOKENS} show={count} chart={Bars} />
           <Usage title="Cost per day" first="Day in India" rows={days} parts={COST} show={money} chart={Days} />
           <Usage title="Tokens per day" first="Day in India" rows={days} parts={TOKENS} show={count} chart={Days} />
         </div>
-        {numbers.other_cost_usd > 0 && (
-          <p className="help">
-            Our own tests, the set-up and deleted chats cost another {money(numbers.other_cost_usd)}. No number above includes
-            that.
+        {numbers.total_cost_usd > 0 && (
+          <p className="all-costs">
+            <strong>{dollars(numbers.total_cost_usd, 4)}</strong> All AI calls together: {dollars(numbers.cost_usd, 4)} for the chats
+            and {dollars(numbers.other_cost_usd, 4)} for our own tests, the set-up and deleted
+            chats.
           </p>
         )}
       </Section>
@@ -214,12 +219,12 @@ function dayName(date: string) {
   return new Date(date).toLocaleDateString([], { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
-type UsageProps = ChartProps & { title: string; first: string; chart: typeof Bars | typeof Days };
+type UsageProps = ChartProps & { title: string; first: string; chart: typeof Bars | typeof Days; more?: [string, string][] };
 
-function Usage({ title, first, rows, parts, show, chart: Chart }: UsageProps) {
+function Usage({ title, first, rows, parts, show, chart: Chart, more }: UsageProps) {
   const columns = parts.map(({ key, name }): [string, (row: Row) => string] => [name, (row) => show(Number(row[key]))]);
   return (
-    <Figure title={title} empty={NO_CHATS} rows={rows} first={first} columns={columns}>
+    <Figure title={title} empty={NO_CHATS} rows={rows} first={first} columns={columns} more={more}>
       <Chart rows={rows} parts={parts} show={show} />
     </Figure>
   );

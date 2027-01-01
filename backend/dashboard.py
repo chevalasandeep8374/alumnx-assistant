@@ -27,7 +27,8 @@ NUMBERS = f"""
            (select count(*) from messages where answered is not null) as about_alumnx,
            (select count(*) from messages where answered) as answered,
            (select coalesce(sum(cost_usd), 0)::float8 from model_calls where {FOR_VISITORS}) as cost_usd,
-           (select coalesce(sum(cost_usd), 0)::float8 from model_calls where not {FOR_VISITORS}) as other_cost_usd
+           (select coalesce(sum(cost_usd), 0)::float8 from model_calls where not {FOR_VISITORS}) as other_cost_usd,
+           (select coalesce(sum(cost_usd), 0)::float8 from model_calls) as total_cost_usd
 """
 UNANSWERED = """
     select answer.topic, question.text, question.conversation_id as chat_id, question.created_at as asked_at

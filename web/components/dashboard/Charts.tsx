@@ -30,11 +30,12 @@ type FigureProps = {
   rows: Row[];
   first: string; // the name of the first column of the table
   columns: [string, (row: Row) => ReactNode][];
+  more?: [string, string][]; // the last lines of the table, which are not in the chart
   children: ReactNode;
 };
 
 /** A chart with a title that says what it shows, and the same numbers as a table. Without data it says what is missing. */
-export function Figure({ title, help, empty, rows, first, columns, children }: FigureProps) {
+export function Figure({ title, help, empty, rows, first, columns, more, children }: FigureProps) {
   return (
     <figure>
       <h3>{title}</h3>
@@ -67,6 +68,16 @@ export function Figure({ title, help, empty, rows, first, columns, children }: F
                   </tr>
                 ))}
               </tbody>
+              {more && (
+                <tfoot>
+                  {more.map(([name, value]) => (
+                    <tr key={name}>
+                      <th scope="row">{name}</th>
+                      <td>{value}</td>
+                    </tr>
+                  ))}
+                </tfoot>
+              )}
             </table>
           </details>
         </>

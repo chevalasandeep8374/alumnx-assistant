@@ -61,6 +61,7 @@ export type Overview = {
     answered: number;
     cost_usd: number;
     other_cost_usd: number; // our own tests, the set-up and deleted chats
+    total_cost_usd: number; // all AI calls, so the sum of both
     cost_per_question: number | null;
   };
   unanswered: { topic: string; times: number; questions: Question[] }[];

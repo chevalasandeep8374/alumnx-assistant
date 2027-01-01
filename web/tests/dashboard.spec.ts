@@ -108,6 +108,19 @@ test("MUST: every chart has a title, bars and the same numbers as a table", asyn
   await expect(rows(CHARTS[5]!)).toHaveCount(4); // the day without a question is there too
 });
 
+test("MUST: one total of all AI calls, and the steps add up to it", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".all-costs")).toHaveText(
+    "$2.2186 All AI calls together: $0.2521 for the chats and $1.9665 for our own tests, the set-up and deleted chats.",
+  );
+  const figure = chart(page, "Cost per step of an answer");
+  await figure.getByText("Show as a table").click();
+  await expect(figure.locator("tfoot tr")).toHaveText(["Our own tests, the set-up and deleted chats$1.9665", "All AI calls together$2.2186"]);
+  const amounts = (await figure.locator("tbody td, tfoot td").allTextContents()).map((text) => (text.startsWith("under") ? 0 : Number(text.slice(1))));
+  const total = amounts.pop()!;
+  expect(amounts.reduce((sum, amount) => sum + amount, 0)).toBeCloseTo(total, 3);
+});
+
 test("MUST: the numbers beside the bars are complete, also for a bar without a second part", async ({ page }) => {
   await open(page);
   const labels = (title: string) => chart(page, title).locator(".recharts-label-list text");

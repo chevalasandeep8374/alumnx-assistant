@@ -206,20 +206,18 @@ figure {
   border-radius: 3px;
 }
 
-.agree {
+.agree,
+.all-costs {
   margin-top: 22px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 
-.agree strong {
+.agree strong,
+.all-costs strong {
   margin-right: 8px;
   font-size: 24px;
   font-weight: 600;
-}
-
-.pair + .help {
-  margin-top: 22px;
 }
 
 /* 6. The chats. The link covers its whole row, so a click anywhere opens the chat. */

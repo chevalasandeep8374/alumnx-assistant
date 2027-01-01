@@ -211,7 +211,7 @@ class Numbers(OnlyOurRows):
         self.call("load knowledge", 5)  # it belongs to nobody
         self.assertEqual(self.overview()["numbers"], {
             "chats": 2, "questions": 5, "without_reply": 1, "about_alumnx": 3, "answered": 2, "cost_usd": 0.0075,
-            "other_cost_usd": 5, "cost_per_question": 0.0015,
+            "other_cost_usd": 5, "total_cost_usd": 5.0075, "cost_per_question": 0.0015,
         })
 
     def test_must_unanswered_questions_by_topic_and_the_same_question_once(self):
@@ -304,7 +304,7 @@ class Numbers(OnlyOurRows):
     def test_must_an_empty_database_gives_zeros_and_no_error(self):
         self.assertEqual(self.overview(), {
             "numbers": {"chats": 0, "questions": 0, "without_reply": 0, "about_alumnx": 0, "answered": 0, "cost_usd": 0,
-                        "other_cost_usd": 0, "cost_per_question": None},
+                        "other_cost_usd": 0, "total_cost_usd": 0, "cost_per_question": None},
             "unanswered": [], "topics": [], "sentiment": {"human": None, "ai": None, "both": 0, "same": 0}, "steps": [], "days": [],
             "chats": [],
         })
@@ -361,6 +361,14 @@ class RealData(unittest.TestCase):
             self.assertAlmostEqual(sum(row["cost_usd"] for row in self.found[name]), numbers["cost_usd"], places=9)
             for tokens, place in (("input_tokens", 1), ("output_tokens", 2)):
                 self.assertEqual(sum(row[tokens] for row in self.found[name]), sum(call[place] for call in self.calls if call[3]))
+
+
+    def test_must_the_total_equals_all_cost_rows_and_the_steps_add_up_to_it(self):
+        """Check 3 of step 15. The steps are those of the chats. Our own tests are one more row beside them."""
+        numbers = self.found["numbers"]
+        self.assertAlmostEqual(numbers["total_cost_usd"], float(sum(cost for cost, *_ in self.calls)), places=9)
+        rows = [step["cost_usd"] for step in self.found["steps"]] + [numbers["other_cost_usd"]]
+        self.assertAlmostEqual(sum(rows), numbers["total_cost_usd"], places=9)
 
 
 class Page(unittest.TestCase):
