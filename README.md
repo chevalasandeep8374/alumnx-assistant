@@ -69,7 +69,7 @@ One question cost **0.0017 USD** on average in the third run, including its 9 se
 ## Known limits
 
 - **Question 18 failed in both later runs.** The answer is right, but leaves out one detail that the test asks for, such as the word PDF.
-- **The ranking of jobs is not perfect.** In my test, a senior engineer got a small job for 2+ years as third choice, because its post names only 3 skills.
+- **The ranking of jobs is not perfect.** It compares the names of skills and the years, but it does not know how well somebody knows a skill. What a short post does not name is counted as unknown.
 - **The model has an end date.** Google can switch off `gemini-3.1-flash-lite` from 7 May 2027. A new model needs the 40 questions again.
 - **The AI budget is 0.55 USD a month.** When it is used up, the visitor reads this and gets the Alumnx contact.
 - **Not all private details are removed.** A street address or a date of birth stays in the text that the AI reads.

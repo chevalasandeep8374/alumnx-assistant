@@ -154,6 +154,7 @@ What the portal gives (checked 31 December 2026):
   `resume_readings` keeps the profile of each resume under a hash of its text, `job_needs` keeps what each job needs, and only plain code scores.
 - `backend/scoring.py`: the score is the sum of four parts: skills up to 50 points, experience 25, role 15, city 10. The page and the database hold these points.
   What we do not know gives half of the part's points and never a guess.
+  Once a post is read, it should name 5 skills. Each one less counts as unknown, so a post with 3 skills does not win by this.
 - "2+ years" names no upper end. Then each level down (lead, senior, mid, beginner) costs a fifth of the experience points, so a lead gets lead jobs first.
 - The title of the job decides the role. Only when it names none, a role that stands in the post counts. So a model that obeys a job post cannot raise the role part.
 - A job is shown only with a score of 50, 15 points for skills, 10 for experience and one common skill. If none is left, say so. Never lower this to fill the list.

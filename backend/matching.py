@@ -107,7 +107,7 @@ def read_needs(state):
 
 
 def score_jobs(state):
-    results = [(score(state["profile"], job, state["needs"][job.link]), job) for job in state["jobs"]]
+    results = [(score(state["profile"], job, state["needs"][job.link], is_read=True), job) for job in state["jobs"]]
     fitting = [(result, job) for result, job in in_order(results) if fits(result) and result["matched_skills"]]
     if state["places"]:
         fitting = [(result, job) for result, job in fitting

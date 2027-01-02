@@ -36,6 +36,9 @@ export default function Jobs({ jobs }: { jobs: Job[] }) {
       <p className="how">
         The score is the sum of the four parts: skills up to 50, experience up to 25, role up to 15 and city up to 10.
       </p>
+      <p className="how-short">
+        A post that names fewer than 5 skills never gets all 50 points for skills, because we know less about the job.
+      </p>
     </>
   );
 }

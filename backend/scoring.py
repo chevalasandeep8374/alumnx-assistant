@@ -15,6 +15,7 @@ UNKNOWN = 50  # percent
 # Nobody gets a job recommended that does not fit. The search always finds jobs, also for a baker.
 LOWEST = {"score": 50, "skills": 15, "experience": 10}  # points
 
+ENOUGH_SKILLS = 5  # half of the real posts name so many or more. What a shorter post does not name is unknown
 NICE_TO_HAVE = 20  # percent of the skills part. The skills that a job really needs give the other 80
 OTHER_CITY, OTHER_COUNTRY = 30, 0
 RELATED_ROLE = 60
@@ -72,9 +73,15 @@ RELATED = {frozenset(pair.split(" + ")) for pair in (
 )}
 
 
-def score(profile, job, needs):
-    """Return the four parts, the score, and which skills the person has and has not."""
-    skills, matched, missing = skills_part(profile["skills"], needs["must_have_skills"], needs["nice_to_have_skills"])
+def score(profile, job, needs, is_read=False):
+    """Return the four parts, the score, and which skills the person has and has not.
+
+    Before the post is read, we only have a few words from the search. They do not tell how much the post names.
+    """
+    must, nice = needs["must_have_skills"], needs["nice_to_have_skills"]
+    skills, matched, missing = skills_part(profile["skills"], must, nice)
+    if is_read:
+        skills = with_unknown(skills, len(must) + len(nice))
     wanted = years_wanted(job, needs)
     experience = experience_part(years_of(profile), wanted)
     if wanted[1] is None:
@@ -116,6 +123,12 @@ def skills_part(have, must, nice):
         points = UNKNOWN
     names = [next(one for one in need.split(" or ") if same(one) in have) for need in matched + also]
     return points, list(dict.fromkeys(names)), missing
+
+
+def with_unknown(percent, named):
+    """Three of three skills are less proof than nine of nine. What is unknown gives the middle, but it never helps."""
+    unknown = max(0, ENOUGH_SKILLS - named)
+    return min(percent, round((percent * (ENOUGH_SKILLS - unknown) + UNKNOWN * unknown) / ENOUGH_SKILLS))
 
 
 def years_of(profile):

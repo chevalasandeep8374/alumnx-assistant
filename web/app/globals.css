@@ -327,7 +327,8 @@ svg {
 }
 
 .jobs .about,
-.how {
+.how,
+.how-short {
   color: var(--quiet);
   font-size: 13px;
 }

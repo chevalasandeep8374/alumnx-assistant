@@ -132,6 +132,25 @@ class Score(unittest.TestCase):
                 self.assertEqual(sum(parts.values()), result["score"], parts)
                 self.assertTrue(all(0 <= parts[part] <= most for part, most in scoring.WEIGHTS.items()), parts)
 
+    def test_must_a_post_that_names_few_skills_does_not_win_by_this(self):
+        """A real case of 1 January 2027: a small job for 2+ years names 3 skills and stood before a job for 7 to 14 years."""
+        skills_ = ["Python", "LLMs", "AI Agents", "RAG", "LangGraph", "Prompt Engineering", "Docker"]
+        person = profile(skills_, 9.0, "lead", ["Lead AI Engineer"], "Bengaluru")
+        small, right = job(1, experience="2+ yrs", city=None), job(2, experience="7-14 yrs", city="Pune")
+        read = {small.link: need(skills_[:3], min_years=2, level="junior", city=None),
+                right.link: need([*skills_[:5], "AWS", "Java"], ["MLOps", "Docker"], min_years=7, level="senior")}
+        state = {"profile": person, "jobs": [small, right], "needs": read, "places": {}, "more": False, "compared": 2, "message": FIND}
+        self.assertEqual([one["link"] for one in matching.score_jobs(state)["matches"]], [right.link, small.link])
+
+    def test_must_what_a_short_post_does_not_name_is_unknown(self):
+        skills_ = ["Python", "SQL", "Docker", "Git", "Go", "Rust"]
+        for named, had, points in ((0, 0, 50), (1, 1, 60), (2, 2, 70), (3, 3, 80), (4, 4, 90), (5, 5, 100), (6, 6, 100),
+                                   (1, 0, 0), (3, 1, 33), (4, 1, 25), (4, 3, 70)):
+            must = skills_[:had] + ["Kafka", "Scala", "Excel"][:named - had]
+            with self.subTest(named=named, had=had):
+                result = scoring.score(profile(skills_), job(1), need(must), is_read=True)
+                self.assertEqual(result["skills_score"], points // 2)
+
     def test_must_a_lead_gets_a_lead_job_before_a_job_for_beginners(self):
         def points(person, title, experience):
             one = job(1, title, experience=experience, tags=("Python",))

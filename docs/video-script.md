@@ -14,5 +14,5 @@ Only the right column is spoken. It has at most 340 words, which is about two an
 | The dashboard, already logged in. Scroll slowly | This is the dashboard for the Alumnx team. They see the topics, the open questions and the cost. What visitors click and what the AI thinks are always separate. |
 | docs/0-complete-architecture.png | Here is one message on its way. The AI reads and writes. Plain code picks the way and checks every number, date and link. If the check fails, it tries once more, and then it refuses. |
 | README, "Test results" | I tested it with forty questions. The first run got thirty-five. I fixed two causes, and then it got thirty-nine, two times. One question costs less than one fifth of a cent. |
-| Back to the job list | One thing I would improve is the job ranking. A job post with only a few skills can still rank too high. |
+| Back to the job list | One thing I would improve is the job ranking. The score compares skills and years, but it does not know how well somebody knows a skill. |
 | The live link | I built this with Claude Code, and I can explain every decision. Thank you for watching. |
